@@ -1,13 +1,14 @@
 import json
 import re
 import threading
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from anki.cards import Card
 from anki.notes import Note
 from anki.utils import strip_html
 from aqt import gui_hooks, mw
+from aqt.webview import AnkiWebView
 
 from .notetype import (
     ANSWER_ID,
@@ -23,7 +24,7 @@ from .openrouter import GenerationError, generate
 MESSAGE_PREFIX = "dynamic-llm:"
 MAX_ENTRIES = 50
 
-POLL_SCRIPT = """<script>
+CARD_SCRIPT = """<script>
 (() => {
   const cardId = __CARD_ID__;
   const side = __SIDE__;
@@ -32,9 +33,9 @@ POLL_SCRIPT = """<script>
   if (!problemEl) return;
   problemEl.textContent = "Generating…";
   if (answerEl) answerEl.textContent = "";
-  clearInterval(window.dynamicLlmTimer);
 
-  const render = (r) => {
+  window.dynamicLlmRender = (id, r) => {
+    if (id !== cardId || !problemEl.isConnected) return;
     if (r.status === "error") {
       problemEl.classList.add("dynamic-llm-error");
       problemEl.textContent = r.error;
@@ -49,20 +50,7 @@ POLL_SCRIPT = """<script>
     window.MathJax?.typesetPromise?.(els);
   };
 
-  const poll = () => {
-    if (!problemEl.isConnected) {
-      clearInterval(window.dynamicLlmTimer);
-      return;
-    }
-    pycmd(__MESSAGE_PREFIX__ + cardId, (r) => {
-      if (!problemEl.isConnected || r.status === "pending") return;
-      clearInterval(window.dynamicLlmTimer);
-      render(r);
-    });
-  };
-
-  window.dynamicLlmTimer = setInterval(poll, 300);
-  poll();
+  pycmd(__MESSAGE_PREFIX__ + cardId);
 })();
 </script>"""
 
@@ -78,10 +66,20 @@ LAYOUT_SCRIPT = """<script>
 
 @dataclass
 class Entry:
+    card_id: int
     status: str = "pending"
     problem: str = ""
     answer: str = ""
     error: str = ""
+    subscribers: list[AnkiWebView] = field(default_factory=list)
+
+    def payload(self) -> dict[str, str]:
+        return {
+            "status": self.status,
+            "problem": self.problem,
+            "answer": self.answer,
+            "error": self.error,
+        }
 
 
 _entries: dict[int, Entry] = {}
@@ -95,13 +93,29 @@ def _render_script(template: str, **values: Any) -> str:
     return script
 
 
-def _field_text(note: Note, field: str) -> str:
-    html = re.sub(r"(?i)<br\s*/?>|</div>|</p>", "\n", note[field])
+def _field_text(note: Note, field_name: str) -> str:
+    html = re.sub(r"(?i)<br\s*/?>|</div>|</p>", "\n", note[field_name])
     return strip_html(html).strip()
 
 
 def _config() -> dict:
     return mw.addonManager.getConfig(__name__) or {}
+
+
+def _push(entry: Entry) -> None:
+    with _lock:
+        if entry.status == "pending":
+            return
+        payload = entry.payload()
+        subscribers = list(entry.subscribers)
+        entry.subscribers.clear()
+
+    script = f"window.dynamicLlmRender?.({json.dumps(entry.card_id)}, {json.dumps(payload)});"
+    for web in subscribers:
+        try:
+            web.eval(script)
+        except RuntimeError:
+            pass
 
 
 def _start_generation(card: Card) -> None:
@@ -112,7 +126,7 @@ def _start_generation(card: Card) -> None:
     model = _field_text(note, FIELD_MODEL) or config.get("default_model", "")
     timeout = float(config.get("timeout_seconds", 60))
 
-    entry = Entry()
+    entry = Entry(card_id=card.id)
     with _lock:
         _entries.pop(card.id, None)
         _entries[card.id] = entry
@@ -130,8 +144,17 @@ def _start_generation(card: Card) -> None:
         with _lock:
             for key, value in update.items():
                 setattr(entry, key, value)
+        mw.taskman.run_on_main(lambda: _push(entry))
 
     threading.Thread(target=run, daemon=True).start()
+
+
+def _webview_for(context: Any) -> AnkiWebView | None:
+    for attr in ("web", "_web"):
+        web = getattr(context, attr, None)
+        if isinstance(web, AnkiWebView):
+            return web
+    return None
 
 
 def on_card_will_show(text: str, card: Card, kind: str) -> str:
@@ -149,7 +172,7 @@ def on_card_will_show(text: str, card: Card, kind: str) -> str:
         _start_generation(card)
 
     return text + _render_script(
-        POLL_SCRIPT,
+        CARD_SCRIPT,
         card_id=card.id,
         side=side,
         message_prefix=MESSAGE_PREFIX,
@@ -161,12 +184,18 @@ def on_js_message(handled: tuple[bool, Any], message: str, context: Any) -> tupl
     if not message.startswith(MESSAGE_PREFIX):
         return handled
 
-    card_id = int(message[len(MESSAGE_PREFIX):])
-    with _lock:
-        entry = _entries.get(card_id)
-        if entry is None:
-            return (True, asdict(Entry(status="error", error="No generation found for this card.")))
-        return (True, asdict(entry))
+    try:
+        card_id = int(message[len(MESSAGE_PREFIX):])
+        web = _webview_for(context)
+        with _lock:
+            entry = _entries.get(card_id)
+            if entry is None or web is None:
+                return (True, None)
+            entry.subscribers.append(web)
+        _push(entry)
+    except Exception as e:
+        print(f"dynamic-llm: failed to handle {message!r}: {e!r}")
+    return (True, None)
 
 
 def on_profile_did_open() -> None:
