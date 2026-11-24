@@ -1,0 +1,4 @@
+{
+  "default_model": "anthropic/claude-haiku-5.5",
+  "timeout_seconds": 60
+}
