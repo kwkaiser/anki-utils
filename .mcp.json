@@ -14,6 +14,13 @@
       "env": {
         "ANKI_CONNECT_URL": "http://localhost:8765"
       }
+    },
+    "books": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "cd anki 2>/dev/null; exec nix develop --quiet --command uv run --quiet books-mcp"
+      ]
     }
   }
 }

@@ -31,9 +31,13 @@
             pkgs.nodejs_22
             pkgs.curl
             pkgs.jq
+            pkgs.python3
+            pkgs.uv
           ];
 
           ANKI_CONNECT_URL = "http://localhost:8765";
+          UV_PYTHON = "${pkgs.python3}/bin/python3";
+          UV_PYTHON_DOWNLOADS = "never";
         };
       }
     );

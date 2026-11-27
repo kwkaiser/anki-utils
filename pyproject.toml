@@ -1,0 +1,14 @@
+[project]
+name = "anki-tools"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = ["books-mcp"]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+books-mcp = { workspace = true }
+
+[tool.uv.workspace]
+members = ["packages/*"]
