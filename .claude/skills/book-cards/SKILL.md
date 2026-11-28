@@ -1,0 +1,106 @@
+---
+name: book-cards
+description: Generate spaced-repetition flashcards from the part of a book the user has read since the last run, using their KOReader progress from Calibre Web Automated, and add them to Anki. Use when the user asks for flashcards / Anki cards from what they've been reading.
+argument-hint: "[book title or id] [optional since override: position | N% | chapter]"
+allowed-tools: mcp__books__search_books, mcp__books__get_book, mcp__books__get_progress, mcp__books__read_text, mcp__anki__getTags, mcp__anki__createDeck, mcp__anki__findNotes, mcp__anki__notesInfo, mcp__anki__addNotes, WebSearch
+---
+
+# Book cards
+
+Turn the reader's recent reading into flashcards and add them to Anki. The `books` MCP server handles fetching the book and the reader's progress, and the `anki` MCP server handles the collection; your job is choosing the right span of text and writing good cards.
+
+Arguments: `$ARGUMENTS`
+
+## 1. Find the book
+
+- If given a numeric id, use it. Otherwise call `search_books` with the title/author.
+- If several books match, ask which one. If none was named, ask.
+
+### Book slug, tag and deck
+
+Every book has a slug, used for both its tag and its deck:
+
+- Tag: `book:<slug>` (single colon), e.g. `book:power-broker`, `book:monte-cristo`, `book:gravitys-rainbow`.
+- Deck: `active::books::<slug>`, e.g. `active::books::power-broker`.
+
+To find the slug:
+
+- Call `getTags` and look for an existing `book:` tag that matches this book. Reuse its slug if found.
+- Otherwise derive one: lowercase kebab-case of the short title, dropping a leading "The"/"A"/"An", punctuation and subtitles (*The Power Broker: Robert Moses and the Fall of New York* → `power-broker`). The tag is created by using it on the new notes. Tell the user you created it.
+
+## 2. Find where the reader is
+
+- Call `get_progress(book_id)`. Its `position` is the **end** of the span (the paragraph they are on), and its `percentage` is recorded on every card.
+- Call `get_book(book_id)` for the chapter list, so you can relate positions to chapter titles and sizes.
+
+## 2a. Build a synopsis
+
+Before reading the span, form a short synopsis of the whole book: its subject, central argument or arc, and the people, ideas and themes that matter most. Use it to judge which details in the span are worth a card.
+
+- Start from the `description` returned by `get_book` (the library's blurb, possibly truncated).
+- Add what you already know about the book. If it's obscure, or the description is empty, use `WebSearch` for a summary or review.
+- Use the synopsis only to choose and frame cards. Never put details from it into cards that the passage itself doesn't cover; the reader hasn't read past their current position.
+
+## 3. Choose the start of the span
+
+Every generated card carries a hidden metadata comment at the end of its Back field (see step 6):
+
+```
+<!-- book-cards: book_id=325 position=35:21 read-at=24.05 -->
+```
+
+The span starts where the most recent run for this book ended, so the reader never has to pass `since`. In order of preference:
+
+1. A `since` override given in the arguments: a `fragment:block` position, an `N%`, or a chapter name (map it to that chapter's `start` from `get_book`).
+2. The last run: `findNotes` with `"deck:active::books::<slug>" tag:ai-generated tag:book:<slug>`, then `notesInfo` on the results. Parse the `book-cards` comment from each Back field and take the `position` from the note with the highest `read-at`. Prefer `position` over `read-at`, since a percentage only maps to an approximate place in the text.
+3. Otherwise, the start of the chapter containing the current position. Tell the user you defaulted to this.
+
+If the start equals the current position, there is nothing new: tell the user and stop.
+
+If the span covers more than ~3 chapters, confirm with the user before reading it all.
+
+## 4. Read the span
+
+- Call `read_text(book_id, start, end="progress")`.
+- If `next` is set, the text was truncated: keep calling with `start=next` until `next` is null. Write cards for each chunk as you go rather than holding the whole span at once.
+- Skip front/back matter (notes, index, bibliography) unless the user asks for it.
+
+## 5. Write the cards
+
+Write cards that help the reader keep what matters a year from now. Let the synopsis guide what that is: favor details that bear on the book's central figures, argument and themes over ones that are merely vivid.
+
+- Key people and their roles, events with their causes and consequences, the author's arguments, and concepts or terms the passage introduces.
+- Skip trivia: incidental dates, page numbers, minor names that never recur.
+- One idea per card. The front is a question answerable without the passage; the back is one or two precise sentences.
+- Back each card with a short verbatim quote from the passage.
+- Aim for roughly one card per 600 words of text
+- Don't duplicate cards from earlier runs: compare against the Front fields of the notes found in step 3.
+
+## 6. Add the cards to Anki
+
+Call `createDeck` with `active::books::<slug>` (a no-op if it already exists), then call `addNotes` once with:
+
+- `deckName`: `active::books::<slug>`
+- `modelName`: `Basic`
+- `tags`: `["ai-generated", "book:<slug>"]`
+- `notes`: one per card, with fields:
+  - `Front`: the question.
+  - `Back`: the answer, then the quote and chapter, then the metadata comment. Every card from one run gets the same comment, built from the `get_progress` call in step 2:
+
+    ```html
+    <answer><br><br><blockquote>"<quote>"</blockquote><small><chapter title></small><!-- book-cards: book_id=<book_id> position=<position> read-at=<percentage> -->
+    ```
+
+Escape `<`, `>` and `&` in the card text. If any note fails or is skipped as a duplicate, report it.
+
+## 7. Report
+
+Present the cards that were added as a numbered list:
+
+```
+1. **Q:** …
+   **A:** …
+   > "quote"
+```
+
+Then state the book tag and deck (noting if either was newly created), the chapter(s) and span covered as `start` → `end` positions, the `read-at` percentage, and how many notes were created, skipped or failed.

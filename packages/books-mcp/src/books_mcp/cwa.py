@@ -21,6 +21,7 @@ class BookEntry:
     title: str
     author: str
     epub_url: str | None
+    description: str
 
 
 @dataclass
@@ -67,6 +68,9 @@ class CwaClient:
         )
         return [_parse_entry(e) for e in feed.iter(f"{ATOM}entry")]
 
+    def describe(self, book_id: int, title: str) -> str:
+        return next((e.description for e in self.search(title) if e.id == book_id), "")
+
     def download_epub(self, book_id: int, dest: Path) -> Path:
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(self._get(f"/opds/download/{book_id}/epub/"))
@@ -96,9 +100,11 @@ def _parse_entry(entry: ET.Element) -> BookEntry:
             if "/epub" in href.lower():
                 epub_url = href
     author = entry.findtext(f"{ATOM}author/{ATOM}name", default="")
+    summary = entry.findtext(f"{ATOM}summary") or entry.findtext(f"{ATOM}content") or ""
     return BookEntry(
         id=book_id or -1,
         title=entry.findtext(f"{ATOM}title", default=""),
         author=author,
         epub_url=epub_url,
+        description=" ".join(summary.split()),
     )

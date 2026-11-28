@@ -100,12 +100,13 @@ def search_books(query: str) -> list[dict]:
 
 @_tool
 def get_book(book_id: int, refresh: bool = False) -> dict:
-    """Download (and cache) a book's epub and return its title and chapter list with start positions and sizes."""
+    """Download (and cache) a book's epub and return its title, library description (may be truncated) and chapter list with start positions and sizes."""
     book = _book(book_id, refresh)
     chapters = book.chapters()
     return {
         "book_id": book_id,
         "title": book.title,
+        "description": _cwa().describe(book_id, book.title or ""),
         "fragments": len(book.spine),
         "total_chars": sum(c.chars for c in chapters),
         "chapters": [asdict(c) for c in chapters],
