@@ -24,7 +24,7 @@ from .openrouter import GenerationError, generate
 MESSAGE_PREFIX = "dynamic-llm:"
 MAX_ENTRIES = 50
 
-CARD_SCRIPT = """<script>
+CARD_SCRIPT = r"""<script>
 (() => {
   const cardId = __CARD_ID__;
   const side = __SIDE__;
@@ -34,6 +34,32 @@ CARD_SCRIPT = """<script>
   problemEl.textContent = "Generating…";
   if (answerEl) answerEl.textContent = "";
 
+  const escapeHtml = (s) =>
+    s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+  const renderInline = (s) =>
+    s
+      .split(/(`[^`\n]+`)/)
+      .map((part, i) =>
+        i % 2
+          ? `<code>${escapeHtml(part.slice(1, -1))}</code>`
+          : escapeHtml(part).replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>"),
+      )
+      .join("");
+
+  const renderMarkdown = (s) => {
+    const parts = s.split(/```[^\n]*\n([\s\S]*?)\n?```/);
+    return parts
+      .map((part, i) => {
+        if (i % 2) return `<pre><code>${escapeHtml(part)}</code></pre>`;
+        let text = part;
+        if (i > 0) text = text.replace(/^\n/, "");
+        if (i < parts.length - 1) text = text.replace(/\n$/, "");
+        return renderInline(text);
+      })
+      .join("");
+  };
+
   window.dynamicLlmRender = (id, r) => {
     if (id !== cardId || !problemEl.isConnected) return;
     if (r.status === "error") {
@@ -41,10 +67,10 @@ CARD_SCRIPT = """<script>
       problemEl.textContent = r.error;
       return;
     }
-    problemEl.textContent = r.problem;
+    problemEl.innerHTML = renderMarkdown(r.problem);
     const els = [problemEl];
     if (side === "answer" && answerEl) {
-      answerEl.textContent = r.answer;
+      answerEl.innerHTML = renderMarkdown(r.answer);
       els.push(answerEl);
     }
     window.MathJax?.typesetPromise?.(els);

@@ -34,6 +34,28 @@ CSS = """.card {
   white-space: pre-wrap;
 }
 
+.dynamic-llm-body code {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 0.85em;
+  background-color: rgba(127, 127, 127, 0.15);
+  border-radius: 4px;
+  padding: 0.1em 0.3em;
+}
+
+.dynamic-llm-body pre {
+  background-color: rgba(127, 127, 127, 0.12);
+  border-radius: 6px;
+  padding: 0.75em 1em;
+  margin: 0.75em 0;
+  overflow-x: auto;
+}
+
+.dynamic-llm-body pre code {
+  background: none;
+  padding: 0;
+  font-size: 0.8em;
+}
+
 .dynamic-llm-error {
   color: #c0392b;
 }"""
@@ -45,7 +67,11 @@ def is_dynamic_llm(notetype: dict) -> bool:
 
 def ensure_notetype(col: Collection) -> None:
     models = col.models
-    if models.by_name(NOTETYPE_NAME):
+    existing = models.by_name(NOTETYPE_NAME)
+    if existing:
+        if existing["css"] != CSS:
+            existing["css"] = CSS
+            models.update_dict(existing)
         return
 
     notetype = models.new(NOTETYPE_NAME)

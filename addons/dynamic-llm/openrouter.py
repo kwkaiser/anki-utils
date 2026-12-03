@@ -15,7 +15,10 @@ concept and difficulty as the example, but with different specifics so it cannot
 from memory of the example. Then write a concise, correct answer that shows the key steps.
 
 Respond with only a JSON object of the form {"problem": "...", "answer": "..."}.
-Use plain text. Use \\( ... \\) for inline math and \\[ ... \\] for display math."""
+Format both fields with a small subset of Markdown: wrap identifiers, literal values, numbers \
+from examples, arrays and short expressions in `backticks`; put multi-line code in fenced \
+blocks (```python ... ```); use **bold** for short labels. Do not use headings, tables or \
+links. Use \\( ... \\) for inline math and \\[ ... \\] for display math."""
 
 
 class GenerationError(Exception):
