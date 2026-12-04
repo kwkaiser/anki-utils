@@ -2,6 +2,7 @@ import json
 import re
 import threading
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from anki.cards import Card
@@ -18,11 +19,14 @@ from .notetype import (
     PROBLEM_ID,
     ensure_notetype,
     is_dynamic_llm,
+    is_leetcode,
 )
+from .leetcode import generate_leetcode, open_in_herdr, write_workspace
 from .openrouter import GenerationError, generate
 
 MESSAGE_PREFIX = "dynamic-llm:"
 MAX_ENTRIES = 50
+DEFAULT_WORKSPACE_DIR = "/tmp/lc-practice"
 
 CARD_SCRIPT = r"""<script>
 (() => {
@@ -144,8 +148,46 @@ def _push(entry: Entry) -> None:
             pass
 
 
-def _start_generation(card: Card) -> None:
+def _generate_dynamic(subject: str, example: str, model: str, timeout: float) -> dict[str, str]:
+    result = generate(subject, example, model, timeout)
+    return {"problem": result.problem, "answer": result.answer}
+
+
+def _generate_leetcode(
+    subject: str,
+    example: str,
+    model: str,
+    timeout: float,
+    config: dict,
+    open_workspace: bool,
+) -> dict[str, str]:
+    result = generate_leetcode(subject, example, model, timeout)
+    sections = [f"**{result.title}**", result.problem]
+
+    if open_workspace:
+        root = Path(config.get("workspace_dir", DEFAULT_WORKSPACE_DIR)).expanduser()
+        try:
+            directory = write_workspace(root, result)
+        except OSError as e:
+            sections.append(f"**Workspace:** could not write files: {e}")
+        else:
+            sections.append(f"**Workspace:** `{directory}`")
+            try:
+                open_in_herdr(
+                    config.get("herdr_command", "herdr"),
+                    config.get("editor_command", "nvim"),
+                    directory,
+                    result.title,
+                )
+            except GenerationError as e:
+                sections.append(f"**Herdr:** {e}")
+
+    return {"problem": "\n\n".join(sections), "answer": result.answer}
+
+
+def _start_generation(card: Card, open_workspace: bool) -> None:
     note = card.note()
+    leetcode = is_leetcode(card.note_type())
     config = _config()
     subject = _field_text(note, FIELD_SUBJECT)
     example = _field_text(note, FIELD_EXAMPLE)
@@ -161,8 +203,11 @@ def _start_generation(card: Card) -> None:
 
     def run() -> None:
         try:
-            result = generate(subject, example, model, timeout)
-            update = {"status": "done", "problem": result.problem, "answer": result.answer}
+            if leetcode:
+                generated = _generate_leetcode(subject, example, model, timeout, config, open_workspace)
+            else:
+                generated = _generate_dynamic(subject, example, model, timeout)
+            update = {"status": "done", **generated}
         except GenerationError as e:
             update = {"status": "error", "error": str(e)}
         except Exception as e:
@@ -195,7 +240,7 @@ def on_card_will_show(text: str, card: Card, kind: str) -> str:
     with _lock:
         has_entry = card.id in _entries
     if side == "question" or not has_entry:
-        _start_generation(card)
+        _start_generation(card, open_workspace=kind == "reviewQuestion")
 
     return text + _render_script(
         CARD_SCRIPT,

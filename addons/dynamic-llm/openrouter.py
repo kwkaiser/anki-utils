@@ -8,17 +8,19 @@ from dataclasses import dataclass
 API_URL = "https://openrouter.ai/api/v1/chat/completions"
 API_KEY_ENV = "OPENROUTER_API_KEY"
 
-SYSTEM_PROMPT = """You write practice problems for spaced-repetition flashcards.
+FORMAT_INSTRUCTIONS = """Format the problem and answer with a small subset of Markdown: wrap \
+identifiers, literal values, numbers from examples, arrays and short expressions in `backticks`; \
+put multi-line code in fenced blocks (```python ... ```); use **bold** for short labels. Do not \
+use headings, tables or links."""
+
+SYSTEM_PROMPT = f"""You write practice problems for spaced-repetition flashcards.
 
 You are given a subject and an example problem. Write one new problem that exercises the same \
 concept and difficulty as the example, but with different specifics so it cannot be answered \
 from memory of the example. Then write a concise, correct answer that shows the key steps.
 
-Respond with only a JSON object of the form {"problem": "...", "answer": "..."}.
-Format both fields with a small subset of Markdown: wrap identifiers, literal values, numbers \
-from examples, arrays and short expressions in `backticks`; put multi-line code in fenced \
-blocks (```python ... ```); use **bold** for short labels. Do not use headings, tables or \
-links. Use \\( ... \\) for inline math and \\[ ... \\] for display math."""
+Respond with only a JSON object of the form {{"problem": "...", "answer": "..."}}.
+{FORMAT_INSTRUCTIONS} Use \\( ... \\) for inline math and \\[ ... \\] for display math."""
 
 
 class GenerationError(Exception):
@@ -32,6 +34,23 @@ class Generated:
 
 
 def generate(subject: str, example: str, model: str, timeout: float) -> Generated:
+    data = request_json(
+        SYSTEM_PROMPT,
+        f"Subject: {subject}\n\nExample:\n{example}",
+        model,
+        timeout,
+        ("problem", "answer"),
+    )
+    return Generated(problem=data["problem"], answer=data["answer"])
+
+
+def request_json(
+    system_prompt: str,
+    user_content: str,
+    model: str,
+    timeout: float,
+    keys: tuple[str, ...],
+) -> dict[str, str]:
     api_key = os.environ.get(API_KEY_ENV)
     if not api_key:
         raise GenerationError(f"{API_KEY_ENV} is not set. Launch Anki with `sanki`.")
@@ -40,8 +59,8 @@ def generate(subject: str, example: str, model: str, timeout: float) -> Generate
         "model": model,
         "temperature": 1.0,
         "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": f"Subject: {subject}\n\nExample:\n{example}"},
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_content},
         ],
     }
     request = urllib.request.Request(
@@ -69,15 +88,15 @@ def generate(subject: str, example: str, model: str, timeout: float) -> Generate
     except (KeyError, IndexError, TypeError) as e:
         raise GenerationError(f"Unexpected OpenRouter response: {payload}") from e
 
-    return parse_content(content)
+    return parse_content(content, keys)
 
 
-def parse_content(content: str) -> Generated:
+def parse_content(content: str, keys: tuple[str, ...]) -> dict[str, str]:
     match = re.search(r"\{.*\}", content, re.DOTALL)
     if not match:
         raise GenerationError(f"Model did not return JSON: {content}")
     try:
         data = json.loads(match.group(0))
-        return Generated(problem=str(data["problem"]), answer=str(data["answer"]))
-    except (json.JSONDecodeError, KeyError) as e:
+        return {key: str(data[key]) for key in keys}
+    except (json.JSONDecodeError, KeyError, TypeError) as e:
         raise GenerationError(f"Could not parse model output: {content}") from e

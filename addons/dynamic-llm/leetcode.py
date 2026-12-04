@@ -1,0 +1,111 @@
+import json
+import re
+import shlex
+import shutil
+import subprocess
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+
+from .openrouter import FORMAT_INSTRUCTIONS, GenerationError, request_json
+
+SOLUTION_FILE = "solution.py"
+TEST_FILE = "test_solution.py"
+HERDR_TIMEOUT_SECONDS = 15
+
+SYSTEM_PROMPT = f"""You write coding-interview practice problems in the style of LeetCode.
+
+You are given a subject and instructions describing which problems to choose from and how hard \
+they should be. Follow them and write one problem, a reference answer, a Python starter file and \
+a Python test file.
+
+Respond with only a JSON object with these string keys:
+- "title": the problem title, e.g. "977. Squares of a Sorted Array" for a classic or a short \
+descriptive title for an original problem.
+- "problem": the full problem as shown to the solver: difficulty, statement, 1-2 examples with \
+input and output, and constraints.
+- "answer": the reference answer.
+- "stub": the contents of {SOLUTION_FILE}: any helper classes the problem needs (such as \
+ListNode or TreeNode) and the function or class signature to implement, with a body of `pass`. \
+Do not include the problem statement or any solution logic.
+- "tests": the contents of {TEST_FILE}: a self-contained unittest module that imports what it \
+needs from `solution`, covers the examples, edge cases (empty input, single element, duplicates, \
+negatives, extremes allowed by the constraints) and a few larger inputs, with 8-15 test methods \
+and messages that show the input on failure. Expected values must be correct; derive larger \
+expected values with a simple brute-force helper inside the test file rather than by hand. For \
+problems that modify input in place, test the modified input. End with \
+`if __name__ == "__main__": unittest.main(verbosity=2)`. Use only the standard library.
+
+{FORMAT_INSTRUCTIONS} Do not use LaTeX."""
+
+
+@dataclass
+class LeetcodeProblem:
+    title: str
+    problem: str
+    answer: str
+    stub: str
+    tests: str
+
+
+def generate_leetcode(subject: str, example: str, model: str, timeout: float) -> LeetcodeProblem:
+    data = request_json(
+        SYSTEM_PROMPT,
+        f"Subject: {subject}\n\nInstructions:\n{example}",
+        model,
+        timeout,
+        ("title", "problem", "answer", "stub", "tests"),
+    )
+    return LeetcodeProblem(**data)
+
+
+def slugify(title: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+    return slug[:60].rstrip("-") or "problem"
+
+
+def write_workspace(root: Path, problem: LeetcodeProblem) -> Path:
+    base = f"{date.today().isoformat()}-{slugify(problem.title)}"
+    directory = root / base
+    suffix = 2
+    while directory.exists():
+        directory = root / f"{base}-{suffix}"
+        suffix += 1
+    directory.mkdir(parents=True)
+
+    docstring = f"{problem.title}\n\n{problem.problem}".replace('"""', "'''").strip()
+    (directory / SOLUTION_FILE).write_text(f'r"""\n{docstring}\n"""\n\n{problem.stub.strip()}\n')
+    (directory / TEST_FILE).write_text(f"{problem.tests.strip()}\n")
+    return directory
+
+
+def _herdr(herdr: str, *args: str) -> dict:
+    try:
+        result = subprocess.run(
+            [herdr, *args],
+            capture_output=True,
+            text=True,
+            timeout=HERDR_TIMEOUT_SECONDS,
+        )
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise GenerationError(f"herdr {args[0]} {args[1]} failed: {e}") from e
+    if result.returncode != 0:
+        raise GenerationError(f"herdr {args[0]} {args[1]} failed: {result.stderr.strip()}")
+    try:
+        return json.loads(result.stdout) if result.stdout.strip() else {}
+    except json.JSONDecodeError:
+        return {}
+
+
+def open_in_herdr(herdr_command: str, editor_command: str, directory: Path, label: str) -> None:
+    herdr = shutil.which(herdr_command)
+    if herdr is None:
+        raise GenerationError(f"Could not find `{herdr_command}` on PATH.")
+
+    created = _herdr(herdr, "workspace", "create", "--cwd", str(directory), "--label", label, "--focus")
+    try:
+        pane_id = created["result"]["root_pane"]["pane_id"]
+    except (KeyError, TypeError) as e:
+        raise GenerationError(f"Unexpected herdr response: {created}") from e
+
+    _herdr(herdr, "pane", "run", pane_id, f"{editor_command} {shlex.quote(SOLUTION_FILE)}")

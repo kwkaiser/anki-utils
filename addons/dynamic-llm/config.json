@@ -1,4 +1,7 @@
 {
   "default_model": "anthropic/claude-haiku-5.5",
-  "timeout_seconds": 60
+  "timeout_seconds": 60,
+  "workspace_dir": "/tmp/lc-practice",
+  "herdr_command": "herdr",
+  "editor_command": "nvim"
 }

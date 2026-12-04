@@ -1,6 +1,7 @@
 from anki.collection import Collection
 
 NOTETYPE_NAME = "Dynamic LLM"
+LEETCODE_NOTETYPE_NAME = "leetcode"
 FIELD_SUBJECT = "Subject"
 FIELD_MODEL = "Model"
 FIELD_EXAMPLE = "Example"
@@ -62,21 +63,30 @@ CSS = """.card {
 
 
 def is_dynamic_llm(notetype: dict) -> bool:
-    return notetype["name"] == NOTETYPE_NAME
+    return notetype["name"] in (NOTETYPE_NAME, LEETCODE_NOTETYPE_NAME)
+
+
+def is_leetcode(notetype: dict) -> bool:
+    return notetype["name"] == LEETCODE_NOTETYPE_NAME
 
 
 def ensure_notetype(col: Collection) -> None:
+    for name in (NOTETYPE_NAME, LEETCODE_NOTETYPE_NAME):
+        _ensure(col, name)
+
+
+def _ensure(col: Collection, name: str) -> None:
     models = col.models
-    existing = models.by_name(NOTETYPE_NAME)
+    existing = models.by_name(name)
     if existing:
         if existing["css"] != CSS:
             existing["css"] = CSS
             models.update_dict(existing)
         return
 
-    notetype = models.new(NOTETYPE_NAME)
-    for name in (FIELD_SUBJECT, FIELD_MODEL, FIELD_EXAMPLE):
-        models.add_field(notetype, models.new_field(name))
+    notetype = models.new(name)
+    for field_name in (FIELD_SUBJECT, FIELD_MODEL, FIELD_EXAMPLE):
+        models.add_field(notetype, models.new_field(field_name))
 
     template = models.new_template("Card 1")
     template["qfmt"] = QUESTION_TEMPLATE
