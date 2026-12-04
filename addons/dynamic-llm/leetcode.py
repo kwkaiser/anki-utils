@@ -34,13 +34,17 @@ input and output, and constraints.
 - "stub": the contents of {SOLUTION_FILE}: any helper classes the problem needs (such as \
 ListNode or TreeNode) and the function or class signature to implement, with a body of `...`. \
 Do not include the problem statement or any solution logic.
-- "tests": the contents of {TEST_FILE}: a self-contained unittest module that imports what it \
-needs from `solution`, covers the examples, edge cases (empty input, single element, duplicates, \
-negatives, extremes allowed by the constraints) and a few larger inputs, with 8-15 test methods \
-and messages that show the input on failure. Expected values must be correct; derive larger \
-expected values with a simple brute-force helper inside the test file rather than by hand. For \
-problems that modify input in place, test the modified input. End with \
-`if __name__ == "__main__": unittest.main(verbosity=2)`. Use only the standard library.
+- "tests": the contents of {TEST_FILE}: a self-contained pytest module that imports what it \
+needs from `solution` and from the standard library plus `pytest`. Put 8-15 cases covering the \
+examples, edge cases (empty input, single element, duplicates, negatives, extremes allowed by \
+the constraints) and a few larger inputs in one or a few `@pytest.mark.parametrize` tests, each \
+case wrapped in `pytest.param(..., id="...")` with a short descriptive id such as "example-1" or \
+"empty" (never the raw input). Each test deep-copies its inputs before calling the solution and \
+ends with a plain `assert actual == expected, f"input: ..."` whose message shows the original \
+input arguments by name, so a failure displays the input, the actual and the expected value. \
+Expected values must be correct; derive larger expected values with a simple brute-force helper \
+inside the test file rather than by hand. For problems that modify input in place, assert on the \
+modified input. Do not capture or redirect stdout, and do not add a `__main__` block.
 
 {FORMAT_INSTRUCTIONS} Do not use LaTeX."""
 

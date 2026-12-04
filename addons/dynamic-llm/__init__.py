@@ -32,7 +32,7 @@ DEFAULT_WORKSPACE_DIR = "/tmp/lc-practice"
 DEFAULT_GRADER_COMMAND = "ccpm"
 DEFAULT_CLAUDE_CONFIG_DIR = "~/.claude-personal"
 DEFAULT_EDITOR_COMMAND = "nvim"
-DEFAULT_TEST_COMMAND = "ls *.py | entr -cc python3 -u test_solution.py"
+DEFAULT_TEST_COMMAND = "ls *.py | entr -cc uvx pytest -q --no-header --tb=short -p no:cacheprovider test_solution.py"
 
 CARD_SCRIPT = r"""<script>
 (() => {
