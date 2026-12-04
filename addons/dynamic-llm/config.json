@@ -3,5 +3,7 @@
   "timeout_seconds": 60,
   "workspace_dir": "/tmp/lc-practice",
   "herdr_command": "herdr",
-  "editor_command": "nvim"
+  "grader_command": "ccpm",
+  "editor_command": "nvim",
+  "test_command": "ls *.py | entr -c python3 test_solution.py"
 }

@@ -11,6 +11,7 @@ from .openrouter import FORMAT_INSTRUCTIONS, GenerationError, request_json
 
 SOLUTION_FILE = "solution.py"
 TEST_FILE = "test_solution.py"
+PYRIGHT_CONFIG_FILE = "pyrightconfig.json"
 HERDR_TIMEOUT_SECONDS = 15
 
 SYSTEM_PROMPT = f"""You write coding-interview practice problems in the style of LeetCode.
@@ -26,7 +27,7 @@ descriptive title for an original problem.
 input and output, and constraints.
 - "answer": the reference answer.
 - "stub": the contents of {SOLUTION_FILE}: any helper classes the problem needs (such as \
-ListNode or TreeNode) and the function or class signature to implement, with a body of `pass`. \
+ListNode or TreeNode) and the function or class signature to implement, with a body of `...`. \
 Do not include the problem statement or any solution logic.
 - "tests": the contents of {TEST_FILE}: a self-contained unittest module that imports what it \
 needs from `solution`, covers the examples, edge cases (empty input, single element, duplicates, \
@@ -76,6 +77,7 @@ def write_workspace(root: Path, problem: LeetcodeProblem) -> Path:
     docstring = f"{problem.title}\n\n{problem.problem}".replace('"""', "'''").strip()
     (directory / SOLUTION_FILE).write_text(f'r"""\n{docstring}\n"""\n\n{problem.stub.strip()}\n')
     (directory / TEST_FILE).write_text(f"{problem.tests.strip()}\n")
+    (directory / PYRIGHT_CONFIG_FILE).write_text("{}\n")
     return directory
 
 
@@ -97,15 +99,44 @@ def _herdr(herdr: str, *args: str) -> dict:
         return {}
 
 
-def open_in_herdr(herdr_command: str, editor_command: str, directory: Path, label: str) -> None:
+def _created_ids(response: dict) -> tuple[str, str]:
+    try:
+        result = response["result"]
+        return result["tab"]["tab_id"], result["root_pane"]["pane_id"]
+    except (KeyError, TypeError) as e:
+        raise GenerationError(f"Unexpected herdr response: {response}") from e
+
+
+def open_in_herdr(
+    herdr_command: str,
+    directory: Path,
+    label: str,
+    grader_command: str,
+    editor_command: str,
+    test_command: str,
+) -> None:
     herdr = shutil.which(herdr_command)
     if herdr is None:
         raise GenerationError(f"Could not find `{herdr_command}` on PATH.")
 
-    created = _herdr(herdr, "workspace", "create", "--cwd", str(directory), "--label", label, "--focus")
-    try:
-        pane_id = created["result"]["root_pane"]["pane_id"]
-    except (KeyError, TypeError) as e:
-        raise GenerationError(f"Unexpected herdr response: {created}") from e
+    cwd = str(directory)
+    created = _herdr(herdr, "workspace", "create", "--cwd", cwd, "--label", label, "--no-focus")
+    grader_tab, grader_pane = _created_ids(created)
+    workspace_id = created["result"]["workspace"]["workspace_id"]
+    _herdr(herdr, "tab", "rename", grader_tab, "1:grade")
 
-    _herdr(herdr, "pane", "run", pane_id, f"{editor_command} {shlex.quote(SOLUTION_FILE)}")
+    tabs = {}
+    for name in ("2:editor", "3:tests"):
+        response = _herdr(
+            herdr, "tab", "create", "--workspace", workspace_id, "--cwd", cwd, "--label", name, "--no-focus"
+        )
+        tabs[name] = _created_ids(response)
+
+    editor_tab, editor_pane = tabs["2:editor"]
+    _, tests_pane = tabs["3:tests"]
+    _herdr(herdr, "pane", "run", grader_pane, grader_command)
+    _herdr(herdr, "pane", "run", editor_pane, f"{editor_command} {shlex.quote(SOLUTION_FILE)}")
+    _herdr(herdr, "pane", "run", tests_pane, test_command)
+
+    _herdr(herdr, "workspace", "focus", workspace_id)
+    _herdr(herdr, "tab", "focus", editor_tab)

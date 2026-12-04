@@ -27,6 +27,9 @@ from .openrouter import GenerationError, generate
 MESSAGE_PREFIX = "dynamic-llm:"
 MAX_ENTRIES = 50
 DEFAULT_WORKSPACE_DIR = "/tmp/lc-practice"
+DEFAULT_GRADER_COMMAND = "ccpm"
+DEFAULT_EDITOR_COMMAND = "nvim"
+DEFAULT_TEST_COMMAND = "ls *.py | entr -c python3 test_solution.py"
 
 CARD_SCRIPT = r"""<script>
 (() => {
@@ -175,9 +178,11 @@ def _generate_leetcode(
             try:
                 open_in_herdr(
                     config.get("herdr_command", "herdr"),
-                    config.get("editor_command", "nvim"),
                     directory,
                     result.title,
+                    config.get("grader_command", DEFAULT_GRADER_COMMAND),
+                    config.get("editor_command", DEFAULT_EDITOR_COMMAND),
+                    config.get("test_command", DEFAULT_TEST_COMMAND),
                 )
             except GenerationError as e:
                 sections.append(f"**Herdr:** {e}")
