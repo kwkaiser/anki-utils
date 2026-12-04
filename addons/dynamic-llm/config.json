@@ -4,6 +4,7 @@
   "workspace_dir": "/tmp/lc-practice",
   "herdr_command": "herdr",
   "grader_command": "ccpm",
+  "claude_config_dir": "~/.claude-personal",
   "editor_command": "nvim",
   "test_command": "ls *.py | entr -c python3 test_solution.py"
 }

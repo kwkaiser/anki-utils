@@ -1,4 +1,5 @@
 import json
+import random
 import re
 import threading
 from dataclasses import dataclass, field
@@ -15,19 +16,21 @@ from .notetype import (
     ANSWER_ID,
     FIELD_EXAMPLE,
     FIELD_MODEL,
+    FIELD_PROBLEMS,
     FIELD_SUBJECT,
     PROBLEM_ID,
     ensure_notetype,
     is_dynamic_llm,
     is_leetcode,
 )
-from .leetcode import generate_leetcode, open_in_herdr, write_workspace
+from .leetcode import generate_leetcode, open_in_herdr, trust_claude_directory, write_workspace
 from .openrouter import GenerationError, generate
 
 MESSAGE_PREFIX = "dynamic-llm:"
 MAX_ENTRIES = 50
 DEFAULT_WORKSPACE_DIR = "/tmp/lc-practice"
 DEFAULT_GRADER_COMMAND = "ccpm"
+DEFAULT_CLAUDE_CONFIG_DIR = "~/.claude-personal"
 DEFAULT_EDITOR_COMMAND = "nvim"
 DEFAULT_TEST_COMMAND = "ls *.py | entr -c python3 test_solution.py"
 
@@ -156,15 +159,24 @@ def _generate_dynamic(subject: str, example: str, model: str, timeout: float) ->
     return {"problem": result.problem, "answer": result.answer}
 
 
+def _choose_problem(note: Note) -> str:
+    if FIELD_PROBLEMS not in note:
+        return ""
+    lines = (line.strip().lstrip("-*").strip() for line in _field_text(note, FIELD_PROBLEMS).splitlines())
+    problems = [line for line in lines if line]
+    return random.choice(problems) if problems else ""
+
+
 def _generate_leetcode(
     subject: str,
     example: str,
+    problem: str,
     model: str,
     timeout: float,
     config: dict,
     open_workspace: bool,
 ) -> dict[str, str]:
-    result = generate_leetcode(subject, example, model, timeout)
+    result = generate_leetcode(subject, example, problem, model, timeout)
     sections = [f"**{result.title}**", result.problem]
 
     if open_workspace:
@@ -175,6 +187,12 @@ def _generate_leetcode(
             sections.append(f"**Workspace:** could not write files: {e}")
         else:
             sections.append(f"**Workspace:** `{directory}`")
+            claude_config_dir = config.get("claude_config_dir", DEFAULT_CLAUDE_CONFIG_DIR)
+            if claude_config_dir:
+                try:
+                    trust_claude_directory(Path(claude_config_dir).expanduser(), directory)
+                except GenerationError as e:
+                    sections.append(f"**Claude trust:** {e}")
             try:
                 open_in_herdr(
                     config.get("herdr_command", "herdr"),
@@ -193,6 +211,7 @@ def _generate_leetcode(
 def _start_generation(card: Card, open_workspace: bool) -> None:
     note = card.note()
     leetcode = is_leetcode(card.note_type())
+    problem = _choose_problem(note) if leetcode else ""
     config = _config()
     subject = _field_text(note, FIELD_SUBJECT)
     example = _field_text(note, FIELD_EXAMPLE)
@@ -209,7 +228,9 @@ def _start_generation(card: Card, open_workspace: bool) -> None:
     def run() -> None:
         try:
             if leetcode:
-                generated = _generate_leetcode(subject, example, model, timeout, config, open_workspace)
+                generated = _generate_leetcode(
+                    subject, example, problem, model, timeout, config, open_workspace
+                )
             else:
                 generated = _generate_dynamic(subject, example, model, timeout)
             update = {"status": "done", **generated}

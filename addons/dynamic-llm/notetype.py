@@ -5,6 +5,7 @@ LEETCODE_NOTETYPE_NAME = "leetcode"
 FIELD_SUBJECT = "Subject"
 FIELD_MODEL = "Model"
 FIELD_EXAMPLE = "Example"
+FIELD_PROBLEMS = "Problems"
 PROBLEM_ID = "dynamic-llm-problem"
 ANSWER_ID = "dynamic-llm-answer"
 
@@ -62,6 +63,12 @@ CSS = """.card {
 }"""
 
 
+FIELDS = {
+    NOTETYPE_NAME: (FIELD_SUBJECT, FIELD_MODEL, FIELD_EXAMPLE),
+    LEETCODE_NOTETYPE_NAME: (FIELD_SUBJECT, FIELD_MODEL, FIELD_EXAMPLE, FIELD_PROBLEMS),
+}
+
+
 def is_dynamic_llm(notetype: dict) -> bool:
     return notetype["name"] in (NOTETYPE_NAME, LEETCODE_NOTETYPE_NAME)
 
@@ -71,7 +78,7 @@ def is_leetcode(notetype: dict) -> bool:
 
 
 def ensure_notetype(col: Collection) -> None:
-    for name in (NOTETYPE_NAME, LEETCODE_NOTETYPE_NAME):
+    for name in FIELDS:
         _ensure(col, name)
 
 
@@ -79,13 +86,18 @@ def _ensure(col: Collection, name: str) -> None:
     models = col.models
     existing = models.by_name(name)
     if existing:
-        if existing["css"] != CSS:
-            existing["css"] = CSS
+        changed = existing["css"] != CSS
+        existing["css"] = CSS
+        for field_name in FIELDS[name]:
+            if field_name not in models.field_names(existing):
+                models.add_field(existing, models.new_field(field_name))
+                changed = True
+        if changed:
             models.update_dict(existing)
         return
 
     notetype = models.new(name)
-    for field_name in (FIELD_SUBJECT, FIELD_MODEL, FIELD_EXAMPLE):
+    for field_name in FIELDS[name]:
         models.add_field(notetype, models.new_field(field_name))
 
     template = models.new_template("Card 1")

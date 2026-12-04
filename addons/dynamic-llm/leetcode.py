@@ -1,8 +1,10 @@
 import json
+import os
 import re
 import shlex
 import shutil
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -13,16 +15,19 @@ SOLUTION_FILE = "solution.py"
 TEST_FILE = "test_solution.py"
 PYRIGHT_CONFIG_FILE = "pyrightconfig.json"
 HERDR_TIMEOUT_SECONDS = 15
+CLAUDE_CONFIG_FILE = ".claude.json"
 
-SYSTEM_PROMPT = f"""You write coding-interview practice problems in the style of LeetCode.
+SYSTEM_PROMPT = f"""You write up well-known LeetCode problems for coding-interview practice.
 
-You are given a subject and instructions describing which problems to choose from and how hard \
-they should be. Follow them and write one problem, a reference answer, a Python starter file and \
-a Python test file.
+You are given a subject, instructions, and either a specific LeetCode problem or a request to \
+choose one. Use the real LeetCode problem: its official title, number, statement, examples and \
+constraints, reproduced as faithfully as you can. Never invent a problem or change its \
+specifics. When asked to choose, pick a problem from well-known lists such as Blind 75, NeetCode \
+150, Grind 75 or LeetCode 75 that fits the subject and the instructions. Then write a reference \
+answer, a Python starter file and a Python test file.
 
 Respond with only a JSON object with these string keys:
-- "title": the problem title, e.g. "977. Squares of a Sorted Array" for a classic or a short \
-descriptive title for an original problem.
+- "title": the LeetCode number and title, e.g. "977. Squares of a Sorted Array".
 - "problem": the full problem as shown to the solver: difficulty, statement, 1-2 examples with \
 input and output, and constraints.
 - "answer": the reference answer.
@@ -49,10 +54,17 @@ class LeetcodeProblem:
     tests: str
 
 
-def generate_leetcode(subject: str, example: str, model: str, timeout: float) -> LeetcodeProblem:
+def generate_leetcode(
+    subject: str,
+    example: str,
+    problem: str,
+    model: str,
+    timeout: float,
+) -> LeetcodeProblem:
+    choice = f"Write up this problem: {problem}" if problem else "Choose a well-known problem."
     data = request_json(
         SYSTEM_PROMPT,
-        f"Subject: {subject}\n\nInstructions:\n{example}",
+        f"Subject: {subject}\n\nInstructions:\n{example}\n\n{choice}",
         model,
         timeout,
         ("title", "problem", "answer", "stub", "tests"),
@@ -79,6 +91,31 @@ def write_workspace(root: Path, problem: LeetcodeProblem) -> Path:
     (directory / TEST_FILE).write_text(f"{problem.tests.strip()}\n")
     (directory / PYRIGHT_CONFIG_FILE).write_text("{}\n")
     return directory
+
+
+def trust_claude_directory(config_dir: Path, directory: Path) -> None:
+    path = (config_dir / CLAUDE_CONFIG_FILE).resolve()
+    try:
+        config = json.loads(path.read_text())
+    except FileNotFoundError:
+        config = {}
+    except (OSError, json.JSONDecodeError) as e:
+        raise GenerationError(f"Could not read {path}: {e}") from e
+
+    project = config.setdefault("projects", {}).setdefault(str(directory.resolve()), {})
+    if project.get("hasTrustDialogAccepted") is True:
+        return
+    project["hasTrustDialogAccepted"] = True
+
+    mode = path.stat().st_mode & 0o777 if path.exists() else 0o600
+    try:
+        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f"{path.name}.")
+        with os.fdopen(fd, "w") as f:
+            f.write(json.dumps(config, indent=2, ensure_ascii=False))
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except OSError as e:
+        raise GenerationError(f"Could not write {path}: {e}") from e
 
 
 def _herdr(herdr: str, *args: str) -> dict:
