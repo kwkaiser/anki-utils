@@ -9,71 +9,23 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-from .openrouter import FORMAT_INSTRUCTIONS, GenerationError, request_json
-
 SOLUTION_FILE = "solution.py"
 TEST_FILE = "test_solution.py"
 PYRIGHT_CONFIG_FILE = "pyrightconfig.json"
 HERDR_TIMEOUT_SECONDS = 15
 CLAUDE_CONFIG_FILE = ".claude.json"
 
-SYSTEM_PROMPT = f"""You write up well-known LeetCode problems for coding-interview practice.
 
-You are given a subject, instructions, and either a specific LeetCode problem or a request to \
-choose one. Use the real LeetCode problem: its official title, number, statement, examples and \
-constraints, reproduced as faithfully as you can. Never invent a problem or change its \
-specifics. When asked to choose, pick a problem from well-known lists such as Blind 75, NeetCode \
-150, Grind 75 or LeetCode 75 that fits the subject and the instructions. Then write a reference \
-answer, a Python starter file and a Python test file.
-
-Respond with only a JSON object with these string keys:
-- "title": the LeetCode number and title, e.g. "977. Squares of a Sorted Array".
-- "problem": the full problem as shown to the solver: difficulty, statement, 1-2 examples with \
-input and output, and constraints.
-- "answer": the reference answer.
-- "stub": the contents of {SOLUTION_FILE}: any helper classes the problem needs (such as \
-ListNode or TreeNode) and the function or class signature to implement, with a body of `...`. \
-Do not include the problem statement or any solution logic.
-- "tests": the contents of {TEST_FILE}: a self-contained pytest module that imports what it \
-needs from `solution` and from the standard library plus `pytest`. Put 8-15 cases covering the \
-examples, edge cases (empty input, single element, duplicates, negatives, extremes allowed by \
-the constraints) and a few larger inputs in one or a few `@pytest.mark.parametrize` tests, each \
-case wrapped in `pytest.param(..., id="...")` with a short descriptive id such as "example-1" or \
-"empty" (never the raw input). Each test deep-copies its inputs before calling the solution and \
-ends with a plain `assert actual == expected, f"input: ..."` whose message shows the original \
-input arguments by name, so a failure displays the input, the actual and the expected value. \
-Expected values must be correct; derive larger expected values with a simple brute-force helper \
-inside the test file rather than by hand. For problems that modify input in place, assert on the \
-modified input. Do not capture or redirect stdout, and do not add a `__main__` block.
-
-{FORMAT_INSTRUCTIONS} Do not use LaTeX."""
+class WorkspaceError(Exception):
+    pass
 
 
 @dataclass
 class LeetcodeProblem:
     title: str
     problem: str
-    answer: str
     stub: str
     tests: str
-
-
-def generate_leetcode(
-    subject: str,
-    example: str,
-    problem: str,
-    model: str,
-    timeout: float,
-) -> LeetcodeProblem:
-    choice = f"Write up this problem: {problem}" if problem else "Choose a well-known problem."
-    data = request_json(
-        SYSTEM_PROMPT,
-        f"Subject: {subject}\n\nInstructions:\n{example}\n\n{choice}",
-        model,
-        timeout,
-        ("title", "problem", "answer", "stub", "tests"),
-    )
-    return LeetcodeProblem(**data)
 
 
 def slugify(title: str) -> str:
@@ -104,7 +56,7 @@ def trust_claude_directory(config_dir: Path, directory: Path) -> None:
     except FileNotFoundError:
         config = {}
     except (OSError, json.JSONDecodeError) as e:
-        raise GenerationError(f"Could not read {path}: {e}") from e
+        raise WorkspaceError(f"Could not read {path}: {e}") from e
 
     projects = config.setdefault("projects", {})
     keys = {str(directory.absolute()), str(directory.resolve())}
@@ -122,7 +74,7 @@ def trust_claude_directory(config_dir: Path, directory: Path) -> None:
         os.chmod(tmp, mode)
         os.replace(tmp, path)
     except OSError as e:
-        raise GenerationError(f"Could not write {path}: {e}") from e
+        raise WorkspaceError(f"Could not write {path}: {e}") from e
 
 
 def _herdr(herdr: str, *args: str) -> dict:
@@ -134,9 +86,9 @@ def _herdr(herdr: str, *args: str) -> dict:
             timeout=HERDR_TIMEOUT_SECONDS,
         )
     except (OSError, subprocess.TimeoutExpired) as e:
-        raise GenerationError(f"herdr {args[0]} {args[1]} failed: {e}") from e
+        raise WorkspaceError(f"herdr {args[0]} {args[1]} failed: {e}") from e
     if result.returncode != 0:
-        raise GenerationError(f"herdr {args[0]} {args[1]} failed: {result.stderr.strip()}")
+        raise WorkspaceError(f"herdr {args[0]} {args[1]} failed: {result.stderr.strip()}")
     try:
         return json.loads(result.stdout) if result.stdout.strip() else {}
     except json.JSONDecodeError:
@@ -148,7 +100,7 @@ def _created_ids(response: dict) -> tuple[str, str]:
         result = response["result"]
         return result["tab"]["tab_id"], result["root_pane"]["pane_id"]
     except (KeyError, TypeError) as e:
-        raise GenerationError(f"Unexpected herdr response: {response}") from e
+        raise WorkspaceError(f"Unexpected herdr response: {response}") from e
 
 
 def open_in_herdr(
@@ -161,7 +113,7 @@ def open_in_herdr(
 ) -> None:
     herdr = shutil.which(herdr_command)
     if herdr is None:
-        raise GenerationError(f"Could not find `{herdr_command}` on PATH.")
+        raise WorkspaceError(f"Could not find `{herdr_command}` on PATH.")
 
     cwd = str(directory)
     created = _herdr(herdr, "workspace", "create", "--cwd", cwd, "--label", label, "--no-focus")

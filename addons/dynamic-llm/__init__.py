@@ -1,5 +1,5 @@
+import html
 import json
-import random
 import re
 import threading
 from dataclasses import dataclass, field
@@ -10,20 +10,30 @@ from anki.cards import Card
 from anki.notes import Note
 from anki.utils import strip_html
 from aqt import gui_hooks, mw
+from aqt.utils import tooltip
 from aqt.webview import AnkiWebView
 
 from .notetype import (
     ANSWER_ID,
     FIELD_EXAMPLE,
     FIELD_MODEL,
-    FIELD_PROBLEMS,
+    FIELD_PROBLEM,
+    FIELD_STUB,
     FIELD_SUBJECT,
+    FIELD_TESTS,
+    FIELD_TITLE,
     PROBLEM_ID,
     ensure_notetype,
     is_dynamic_llm,
     is_leetcode,
 )
-from .leetcode import generate_leetcode, open_in_herdr, trust_claude_directory, write_workspace
+from .leetcode import (
+    LeetcodeProblem,
+    WorkspaceError,
+    open_in_herdr,
+    trust_claude_directory,
+    write_workspace,
+)
 from .openrouter import GenerationError, generate
 
 MESSAGE_PREFIX = "dynamic-llm:"
@@ -120,6 +130,7 @@ class Entry:
 
 _entries: dict[int, Entry] = {}
 _lock = threading.Lock()
+_last_workspace_card: int | None = None
 
 
 def _render_script(template: str, **values: Any) -> str:
@@ -130,8 +141,21 @@ def _render_script(template: str, **values: Any) -> str:
 
 
 def _field_text(note: Note, field_name: str) -> str:
-    html = re.sub(r"(?i)<br\s*/?>|</div>|</p>", "\n", note[field_name])
-    return strip_html(html).strip()
+    text = re.sub(r"(?i)<br\s*/?>|</div>|</p>", "\n", note[field_name])
+    return strip_html(text).strip()
+
+
+def _code_text(value: str) -> str:
+    text = re.sub(r"(?i)<br\s*/?>|</div>", "\n", value)
+    text = re.sub(r"<[^>]+>", "", text)
+    return html.unescape(text).replace("\xa0", " ").strip("\n")
+
+
+def _plain_text(value: str) -> str:
+    text = re.sub(r"(?i)</p>|</pre>|</ul>|</ol>", "\n\n", value)
+    text = re.sub(r"(?i)</li>", "\n", text)
+    text = re.sub(r"(?i)<li[^>]*>", "- ", text)
+    return re.sub(r"\n{3,}", "\n\n", _code_text(text)).strip()
 
 
 def _config() -> dict:
@@ -154,64 +178,52 @@ def _push(entry: Entry) -> None:
             pass
 
 
-def _generate_dynamic(subject: str, example: str, model: str, timeout: float) -> dict[str, str]:
-    result = generate(subject, example, model, timeout)
-    return {"problem": result.problem, "answer": result.answer}
+def _open_workspace(problem: LeetcodeProblem, config: dict) -> None:
+    root = Path(config.get("workspace_dir", DEFAULT_WORKSPACE_DIR)).expanduser()
+    try:
+        directory = write_workspace(root, problem)
+    except OSError as e:
+        raise WorkspaceError(f"Could not write workspace files: {e}") from e
+    claude_config_dir = config.get("claude_config_dir", DEFAULT_CLAUDE_CONFIG_DIR)
+    if claude_config_dir:
+        trust_claude_directory(Path(claude_config_dir).expanduser(), root)
+    open_in_herdr(
+        config.get("herdr_command", "herdr"),
+        directory,
+        problem.title,
+        config.get("grader_command", DEFAULT_GRADER_COMMAND),
+        config.get("editor_command", DEFAULT_EDITOR_COMMAND),
+        config.get("test_command", DEFAULT_TEST_COMMAND),
+    )
 
 
-def _choose_problem(note: Note) -> str:
-    if FIELD_PROBLEMS not in note:
-        return ""
-    lines = (line.strip().lstrip("-*").strip() for line in _field_text(note, FIELD_PROBLEMS).splitlines())
-    problems = [line for line in lines if line]
-    return random.choice(problems) if problems else ""
+def _start_workspace(card: Card) -> None:
+    global _last_workspace_card
+    if card.id == _last_workspace_card:
+        return
+    _last_workspace_card = card.id
 
-
-def _generate_leetcode(
-    subject: str,
-    example: str,
-    problem: str,
-    model: str,
-    timeout: float,
-    config: dict,
-    open_workspace: bool,
-) -> dict[str, str]:
-    result = generate_leetcode(subject, example, problem, model, timeout)
-    sections = [f"**{result.title}**", result.problem]
-
-    if open_workspace:
-        root = Path(config.get("workspace_dir", DEFAULT_WORKSPACE_DIR)).expanduser()
-        try:
-            directory = write_workspace(root, result)
-        except OSError as e:
-            sections.append(f"**Workspace:** could not write files: {e}")
-        else:
-            sections.append(f"**Workspace:** `{directory}`")
-            claude_config_dir = config.get("claude_config_dir", DEFAULT_CLAUDE_CONFIG_DIR)
-            if claude_config_dir:
-                try:
-                    trust_claude_directory(Path(claude_config_dir).expanduser(), root)
-                except GenerationError as e:
-                    sections.append(f"**Claude trust:** {e}")
-            try:
-                open_in_herdr(
-                    config.get("herdr_command", "herdr"),
-                    directory,
-                    result.title,
-                    config.get("grader_command", DEFAULT_GRADER_COMMAND),
-                    config.get("editor_command", DEFAULT_EDITOR_COMMAND),
-                    config.get("test_command", DEFAULT_TEST_COMMAND),
-                )
-            except GenerationError as e:
-                sections.append(f"**Herdr:** {e}")
-
-    return {"problem": "\n\n".join(sections), "answer": result.answer}
-
-
-def _start_generation(card: Card, open_workspace: bool) -> None:
     note = card.note()
-    leetcode = is_leetcode(card.note_type())
-    problem = _choose_problem(note) if leetcode else ""
+    problem = LeetcodeProblem(
+        title=_plain_text(note[FIELD_TITLE]),
+        problem=_plain_text(note[FIELD_PROBLEM]),
+        stub=_code_text(note[FIELD_STUB]),
+        tests=_code_text(note[FIELD_TESTS]),
+    )
+    config = _config()
+
+    def run() -> None:
+        try:
+            _open_workspace(problem, config)
+        except Exception as e:
+            message = str(e) if isinstance(e, WorkspaceError) else f"Unexpected error: {e!r}"
+            mw.taskman.run_on_main(lambda: tooltip(f"LeetCode workspace: {message}", period=8000))
+
+    threading.Thread(target=run, daemon=True).start()
+
+
+def _start_generation(card: Card) -> None:
+    note = card.note()
     config = _config()
     subject = _field_text(note, FIELD_SUBJECT)
     example = _field_text(note, FIELD_EXAMPLE)
@@ -227,13 +239,8 @@ def _start_generation(card: Card, open_workspace: bool) -> None:
 
     def run() -> None:
         try:
-            if leetcode:
-                generated = _generate_leetcode(
-                    subject, example, problem, model, timeout, config, open_workspace
-                )
-            else:
-                generated = _generate_dynamic(subject, example, model, timeout)
-            update = {"status": "done", **generated}
+            result = generate(subject, example, model, timeout)
+            update = {"status": "done", "problem": result.problem, "answer": result.answer}
         except GenerationError as e:
             update = {"status": "error", "error": str(e)}
         except Exception as e:
@@ -255,7 +262,12 @@ def _webview_for(context: Any) -> AnkiWebView | None:
 
 
 def on_card_will_show(text: str, card: Card, kind: str) -> str:
-    if not is_dynamic_llm(card.note_type()):
+    notetype = card.note_type()
+    if is_leetcode(notetype):
+        if kind == "reviewQuestion":
+            _start_workspace(card)
+        return text
+    if not is_dynamic_llm(notetype):
         return text
 
     ids = {"problem_id": PROBLEM_ID, "answer_id": ANSWER_ID}
@@ -266,7 +278,7 @@ def on_card_will_show(text: str, card: Card, kind: str) -> str:
     with _lock:
         has_entry = card.id in _entries
     if side == "question" or not has_entry:
-        _start_generation(card, open_workspace=kind == "reviewQuestion")
+        _start_generation(card)
 
     return text + _render_script(
         CARD_SCRIPT,

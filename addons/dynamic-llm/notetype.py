@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+
 from anki.collection import Collection
 
 NOTETYPE_NAME = "Dynamic LLM"
@@ -5,7 +7,11 @@ LEETCODE_NOTETYPE_NAME = "leetcode"
 FIELD_SUBJECT = "Subject"
 FIELD_MODEL = "Model"
 FIELD_EXAMPLE = "Example"
-FIELD_PROBLEMS = "Problems"
+FIELD_TITLE = "Title"
+FIELD_PROBLEM = "Problem"
+FIELD_SOLUTION = "Solution"
+FIELD_STUB = "Stub"
+FIELD_TESTS = "Tests"
 PROBLEM_ID = "dynamic-llm-problem"
 ANSWER_ID = "dynamic-llm-answer"
 
@@ -63,14 +69,78 @@ CSS = """.card {
 }"""
 
 
-FIELDS = {
-    NOTETYPE_NAME: (FIELD_SUBJECT, FIELD_MODEL, FIELD_EXAMPLE),
-    LEETCODE_NOTETYPE_NAME: (FIELD_SUBJECT, FIELD_MODEL, FIELD_EXAMPLE, FIELD_PROBLEMS),
+LEETCODE_QUESTION_TEMPLATE = f"""<div class="lc-title">{{{{{FIELD_TITLE}}}}}</div>
+<div class="lc-body">{{{{{FIELD_PROBLEM}}}}}</div>"""
+
+LEETCODE_ANSWER_TEMPLATE = f"""{{{{FrontSide}}}}
+
+<hr id="answer">
+
+<div class="lc-body">{{{{{FIELD_SOLUTION}}}}}</div>"""
+
+LEETCODE_CSS = """.card {
+  font-family: arial;
+  font-size: 18px;
+  color: black;
+  background-color: white;
+}
+
+.lc-title {
+  font-size: 22px;
+  font-weight: bold;
+  margin-bottom: 0.75em;
+}
+
+.lc-body {
+  text-align: left;
+}
+
+.lc-body code {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 0.85em;
+  background-color: rgba(127, 127, 127, 0.15);
+  border-radius: 4px;
+  padding: 0.1em 0.3em;
+}
+
+.lc-body pre {
+  background-color: rgba(127, 127, 127, 0.12);
+  border-radius: 6px;
+  padding: 0.75em 1em;
+  margin: 0.75em 0;
+  overflow-x: auto;
+}
+
+.lc-body pre code {
+  background: none;
+  padding: 0;
+  font-size: 0.8em;
+}"""
+
+
+@dataclass(frozen=True)
+class NotetypeSpec:
+    fields: tuple[str, ...]
+    question: str
+    answer: str
+    css: str
+
+
+SPECS = {
+    NOTETYPE_NAME: NotetypeSpec(
+        (FIELD_SUBJECT, FIELD_MODEL, FIELD_EXAMPLE), QUESTION_TEMPLATE, ANSWER_TEMPLATE, CSS
+    ),
+    LEETCODE_NOTETYPE_NAME: NotetypeSpec(
+        (FIELD_TITLE, FIELD_PROBLEM, FIELD_SOLUTION, FIELD_STUB, FIELD_TESTS),
+        LEETCODE_QUESTION_TEMPLATE,
+        LEETCODE_ANSWER_TEMPLATE,
+        LEETCODE_CSS,
+    ),
 }
 
 
 def is_dynamic_llm(notetype: dict) -> bool:
-    return notetype["name"] in (NOTETYPE_NAME, LEETCODE_NOTETYPE_NAME)
+    return notetype["name"] == NOTETYPE_NAME
 
 
 def is_leetcode(notetype: dict) -> bool:
@@ -78,32 +148,27 @@ def is_leetcode(notetype: dict) -> bool:
 
 
 def ensure_notetype(col: Collection) -> None:
-    for name in FIELDS:
-        _ensure(col, name)
+    for name, spec in SPECS.items():
+        _ensure(col, name, spec)
 
 
-def _ensure(col: Collection, name: str) -> None:
+def _ensure(col: Collection, name: str, spec: NotetypeSpec) -> None:
     models = col.models
     existing = models.by_name(name)
     if existing:
-        changed = existing["css"] != CSS
-        existing["css"] = CSS
-        for field_name in FIELDS[name]:
-            if field_name not in models.field_names(existing):
-                models.add_field(existing, models.new_field(field_name))
-                changed = True
-        if changed:
+        if existing["css"] != spec.css:
+            existing["css"] = spec.css
             models.update_dict(existing)
         return
 
     notetype = models.new(name)
-    for field_name in FIELDS[name]:
+    for field_name in spec.fields:
         models.add_field(notetype, models.new_field(field_name))
 
     template = models.new_template("Card 1")
-    template["qfmt"] = QUESTION_TEMPLATE
-    template["afmt"] = ANSWER_TEMPLATE
+    template["qfmt"] = spec.question
+    template["afmt"] = spec.answer
     models.add_template(notetype, template)
-    notetype["css"] = CSS
+    notetype["css"] = spec.css
 
     models.add(notetype)
