@@ -102,10 +102,13 @@ def trust_claude_directory(config_dir: Path, directory: Path) -> None:
     except (OSError, json.JSONDecodeError) as e:
         raise GenerationError(f"Could not read {path}: {e}") from e
 
-    project = config.setdefault("projects", {}).setdefault(str(directory.resolve()), {})
-    if project.get("hasTrustDialogAccepted") is True:
+    projects = config.setdefault("projects", {})
+    keys = {str(directory.absolute()), str(directory.resolve())}
+    pending = [k for k in keys if projects.get(k, {}).get("hasTrustDialogAccepted") is not True]
+    if not pending:
         return
-    project["hasTrustDialogAccepted"] = True
+    for key in pending:
+        projects.setdefault(key, {})["hasTrustDialogAccepted"] = True
 
     mode = path.stat().st_mode & 0o777 if path.exists() else 0o600
     try:

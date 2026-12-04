@@ -32,7 +32,7 @@ DEFAULT_WORKSPACE_DIR = "/tmp/lc-practice"
 DEFAULT_GRADER_COMMAND = "ccpm"
 DEFAULT_CLAUDE_CONFIG_DIR = "~/.claude-personal"
 DEFAULT_EDITOR_COMMAND = "nvim"
-DEFAULT_TEST_COMMAND = "ls *.py | entr -c python3 test_solution.py"
+DEFAULT_TEST_COMMAND = "ls *.py | entr -cc python3 -u test_solution.py"
 
 CARD_SCRIPT = r"""<script>
 (() => {
@@ -190,7 +190,7 @@ def _generate_leetcode(
             claude_config_dir = config.get("claude_config_dir", DEFAULT_CLAUDE_CONFIG_DIR)
             if claude_config_dir:
                 try:
-                    trust_claude_directory(Path(claude_config_dir).expanduser(), directory)
+                    trust_claude_directory(Path(claude_config_dir).expanduser(), root)
                 except GenerationError as e:
                     sections.append(f"**Claude trust:** {e}")
             try:
