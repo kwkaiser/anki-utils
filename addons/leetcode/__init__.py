@@ -5,8 +5,11 @@ from pathlib import Path
 
 from anki.cards import Card
 from aqt import gui_hooks, mw
+from aqt.operations import CollectionOp
+from aqt.reviewer import Reviewer
 from aqt.utils import tooltip
 
+from .gating import gate, gate_after_answer
 from .notetype import (
     FIELD_PROBLEM,
     FIELD_STUB,
@@ -19,6 +22,7 @@ from .workspace import (
     LeetcodeProblem,
     WorkspaceError,
     open_in_herdr,
+    remove_workspaces,
     trust_claude_directory,
     write_workspace,
 )
@@ -103,5 +107,23 @@ def on_profile_did_open() -> None:
     ensure_notetype(mw.col)
 
 
+def on_profile_will_close() -> None:
+    root = Path(_config().get("workspace_dir", DEFAULT_WORKSPACE_DIR)).expanduser()
+    remove_workspaces(root)
+
+
+def on_state_did_change(new_state: str, old_state: str) -> None:
+    if new_state in ("deckBrowser", "overview"):
+        CollectionOp(parent=mw, op=gate).run_in_background()
+
+
+def on_answer_card(reviewer: Reviewer, card: Card, ease: int) -> None:
+    if is_leetcode(card.note_type()):
+        gate_after_answer(mw.col)
+
+
 gui_hooks.profile_did_open.append(on_profile_did_open)
+gui_hooks.profile_will_close.append(on_profile_will_close)
 gui_hooks.card_will_show.append(on_card_will_show)
+gui_hooks.state_did_change.append(on_state_did_change)
+gui_hooks.reviewer_did_answer_card.append(on_answer_card)

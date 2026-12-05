@@ -15,6 +15,7 @@ PYRIGHT_CONFIG_FILE = "pyrightconfig.json"
 CONFTEST_FILE = "conftest.py"
 HERDR_TIMEOUT_SECONDS = 15
 CLAUDE_CONFIG_FILE = ".claude.json"
+WORKSPACE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}-.+")
 
 
 CONFTEST = '''import pytest
@@ -92,6 +93,22 @@ def write_workspace(root: Path, problem: LeetcodeProblem) -> Path:
     (directory / PYRIGHT_CONFIG_FILE).write_text("{}\n")
     (directory / CONFTEST_FILE).write_text(CONFTEST)
     return directory
+
+
+def remove_workspaces(root: Path) -> list[Path]:
+    if not root.is_dir():
+        return []
+    removed = []
+    for directory in root.iterdir():
+        if (
+            directory.is_dir()
+            and not directory.is_symlink()
+            and WORKSPACE_PATTERN.match(directory.name)
+            and (directory / SOLUTION_FILE).is_file()
+        ):
+            shutil.rmtree(directory, ignore_errors=True)
+            removed.append(directory)
+    return removed
 
 
 def trust_claude_directory(config_dir: Path, directory: Path) -> None:
