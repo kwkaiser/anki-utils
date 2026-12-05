@@ -20,6 +20,7 @@ CLAUDE_CONFIG_FILE = ".claude.json"
 CONFTEST = '''import pytest
 
 MAX_CAPTURED_LINES = 30
+MAX_INPUT_CHARS = 200
 
 
 def _tail(content):
@@ -30,11 +31,30 @@ def _tail(content):
     return "\\n".join([f"... {omitted} earlier lines omitted ...", *lines[-MAX_CAPTURED_LINES:]]) + "\\n"
 
 
+def _show(value):
+    text = repr(value)
+    if len(text) <= MAX_INPUT_CHARS:
+        return text
+    size = f" (len {len(value)})" if hasattr(value, "__len__") else ""
+    return f"{text[:MAX_INPUT_CHARS]}...{size}"
+
+
+def _inputs(item):
+    callspec = getattr(item, "callspec", None)
+    if callspec is None or not callspec.params:
+        return None
+    return "".join(f"{name} = {_show(value)}\\n" for name, value in callspec.params.items())
+
+
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):
     outcome = yield
     report = outcome.get_result()
     report.sections = [(name, _tail(content)) for name, content in report.sections]
+    if report.failed and call.when == "call":
+        inputs = _inputs(item)
+        if inputs:
+            report.sections.append(("inputs", inputs))
     if report.failed and "Timeout (>" in str(report.longrepr):
         item.session.shouldstop = "a test timed out; fix it and save to rerun the rest"
 '''
