@@ -21,15 +21,22 @@ WORKSPACE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}-.+")
 CONFTEST = '''import pytest
 
 MAX_CAPTURED_LINES = 30
+MAX_LINE_CHARS = 200
 MAX_INPUT_CHARS = 200
+
+
+def _clip(line):
+    if len(line) <= MAX_LINE_CHARS:
+        return line
+    return f"{line[:MAX_LINE_CHARS]}... ({len(line)} chars)"
 
 
 def _tail(content):
     lines = content.splitlines()
-    if len(lines) <= MAX_CAPTURED_LINES:
-        return content
-    omitted = len(lines) - MAX_CAPTURED_LINES
-    return "\\n".join([f"... {omitted} earlier lines omitted ...", *lines[-MAX_CAPTURED_LINES:]]) + "\\n"
+    kept = [_clip(line) for line in lines[-MAX_CAPTURED_LINES:]]
+    if len(lines) > MAX_CAPTURED_LINES:
+        kept.insert(0, f"... {len(lines) - MAX_CAPTURED_LINES} earlier lines omitted ...")
+    return "\\n".join(kept) + "\\n" if kept else content
 
 
 def _show(value):
