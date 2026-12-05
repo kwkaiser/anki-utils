@@ -69,7 +69,9 @@ CSS = """.card {
 }"""
 
 
-LEETCODE_QUESTION_TEMPLATE = f"""<div class="lc-title">{{{{{FIELD_TITLE}}}}}</div>
+LEETCODE_QUESTION_TEMPLATE = f"""{{{{Deck}}}}<br>
+----<br>
+<div class="lc-title">{{{{{FIELD_TITLE}}}}}</div>
 <div class="lc-body">{{{{{FIELD_PROBLEM}}}}}</div>"""
 
 LEETCODE_ANSWER_TEMPLATE = f"""{{{{FrontSide}}}}
