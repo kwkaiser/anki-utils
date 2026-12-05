@@ -1,10 +1,4 @@
 {
   "default_model": "anthropic/claude-haiku-5.5",
-  "timeout_seconds": 60,
-  "workspace_dir": "/tmp/lc-practice",
-  "herdr_command": "herdr",
-  "grader_command": "ccpm",
-  "claude_config_dir": "~/.claude-personal",
-  "editor_command": "nvim",
-  "test_command": "ls *.py | entr -cc uvx --with pytest-timeout pytest --timeout=5 -q --no-header --tb=short -p no:cacheprovider test_solution.py"
+  "timeout_seconds": 60
 }

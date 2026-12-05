@@ -1,48 +1,28 @@
-import html
 import json
 import re
 import threading
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
 from anki.cards import Card
 from anki.notes import Note
 from anki.utils import strip_html
 from aqt import gui_hooks, mw
-from aqt.utils import tooltip
 from aqt.webview import AnkiWebView
 
 from .notetype import (
     ANSWER_ID,
     FIELD_EXAMPLE,
     FIELD_MODEL,
-    FIELD_PROBLEM,
-    FIELD_STUB,
     FIELD_SUBJECT,
-    FIELD_TESTS,
-    FIELD_TITLE,
     PROBLEM_ID,
     ensure_notetype,
     is_dynamic_llm,
-    is_leetcode,
-)
-from .leetcode import (
-    LeetcodeProblem,
-    WorkspaceError,
-    open_in_herdr,
-    trust_claude_directory,
-    write_workspace,
 )
 from .openrouter import GenerationError, generate
 
 MESSAGE_PREFIX = "dynamic-llm:"
 MAX_ENTRIES = 50
-DEFAULT_WORKSPACE_DIR = "/tmp/lc-practice"
-DEFAULT_GRADER_COMMAND = "ccpm"
-DEFAULT_CLAUDE_CONFIG_DIR = "~/.claude-personal"
-DEFAULT_EDITOR_COMMAND = "nvim"
-DEFAULT_TEST_COMMAND = "ls *.py | entr -cc uvx --with pytest-timeout pytest --timeout=5 -q --no-header --tb=short -p no:cacheprovider test_solution.py"
 
 CARD_SCRIPT = r"""<script>
 (() => {
@@ -130,7 +110,6 @@ class Entry:
 
 _entries: dict[int, Entry] = {}
 _lock = threading.Lock()
-_last_workspace_card: int | None = None
 
 
 def _render_script(template: str, **values: Any) -> str:
@@ -143,19 +122,6 @@ def _render_script(template: str, **values: Any) -> str:
 def _field_text(note: Note, field_name: str) -> str:
     text = re.sub(r"(?i)<br\s*/?>|</div>|</p>", "\n", note[field_name])
     return strip_html(text).strip()
-
-
-def _code_text(value: str) -> str:
-    text = re.sub(r"(?i)<br\s*/?>|</div>", "\n", value)
-    text = re.sub(r"<[^>]+>", "", text)
-    return html.unescape(text).replace("\xa0", " ").strip("\n")
-
-
-def _plain_text(value: str) -> str:
-    text = re.sub(r"(?i)</p>|</pre>|</ul>|</ol>", "\n\n", value)
-    text = re.sub(r"(?i)</li>", "\n", text)
-    text = re.sub(r"(?i)<li[^>]*>", "- ", text)
-    return re.sub(r"\n{3,}", "\n\n", _code_text(text)).strip()
 
 
 def _config() -> dict:
@@ -176,50 +142,6 @@ def _push(entry: Entry) -> None:
             web.eval(script)
         except RuntimeError:
             pass
-
-
-def _open_workspace(problem: LeetcodeProblem, config: dict) -> None:
-    root = Path(config.get("workspace_dir", DEFAULT_WORKSPACE_DIR)).expanduser()
-    try:
-        directory = write_workspace(root, problem)
-    except OSError as e:
-        raise WorkspaceError(f"Could not write workspace files: {e}") from e
-    claude_config_dir = config.get("claude_config_dir", DEFAULT_CLAUDE_CONFIG_DIR)
-    if claude_config_dir:
-        trust_claude_directory(Path(claude_config_dir).expanduser(), root)
-    open_in_herdr(
-        config.get("herdr_command", "herdr"),
-        directory,
-        problem.title,
-        config.get("grader_command", DEFAULT_GRADER_COMMAND),
-        config.get("editor_command", DEFAULT_EDITOR_COMMAND),
-        config.get("test_command", DEFAULT_TEST_COMMAND),
-    )
-
-
-def _start_workspace(card: Card) -> None:
-    global _last_workspace_card
-    if card.id == _last_workspace_card:
-        return
-    _last_workspace_card = card.id
-
-    note = card.note()
-    problem = LeetcodeProblem(
-        title=_plain_text(note[FIELD_TITLE]),
-        problem=_plain_text(note[FIELD_PROBLEM]),
-        stub=_code_text(note[FIELD_STUB]),
-        tests=_code_text(note[FIELD_TESTS]),
-    )
-    config = _config()
-
-    def run() -> None:
-        try:
-            _open_workspace(problem, config)
-        except Exception as e:
-            message = str(e) if isinstance(e, WorkspaceError) else f"Unexpected error: {e!r}"
-            mw.taskman.run_on_main(lambda: tooltip(f"LeetCode workspace: {message}", period=8000))
-
-    threading.Thread(target=run, daemon=True).start()
 
 
 def _start_generation(card: Card) -> None:
@@ -262,12 +184,7 @@ def _webview_for(context: Any) -> AnkiWebView | None:
 
 
 def on_card_will_show(text: str, card: Card, kind: str) -> str:
-    notetype = card.note_type()
-    if is_leetcode(notetype):
-        if kind == "reviewQuestion":
-            _start_workspace(card)
-        return text
-    if not is_dynamic_llm(notetype):
+    if not is_dynamic_llm(card.note_type()):
         return text
 
     ids = {"problem_id": PROBLEM_ID, "answer_id": ANSWER_ID}

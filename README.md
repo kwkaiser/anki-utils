@@ -29,7 +29,9 @@ To install them declaratively, use the packages with nixpkgs' Anki:
 ```nix
 pkgs.anki.withAddons [
   inputs.anki-utils.packages.${system}.dynamic-llm
+  inputs.anki-utils.packages.${system}.leetcode
 ]
 ```
 
-`dynamic-llm` reads `OPENROUTER_API_KEY` from Anki's environment.
+- `dynamic-llm`: the `Dynamic LLM` note type, which generates a fresh problem with an LLM on each review. Reads `OPENROUTER_API_KEY` from Anki's environment.
+- `leetcode`: the `leetcode` note type, which opens a practice workspace in herdr when a card is reviewed.
