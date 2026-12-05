@@ -41,11 +41,11 @@ class CwaClient:
 
     @classmethod
     def from_env(cls) -> "CwaClient":
-        missing = [k for k in ("CWA_USERNAME", "CWA_PASSWORD") if not os.environ.get(k)]
+        missing = [k for k in ("CWA_URL", "CWA_USERNAME", "CWA_PASSWORD") if not os.environ.get(k)]
         if missing:
             raise CwaError(f"Missing env vars: {', '.join(missing)}")
         return cls(
-            os.environ.get("CWA_URL", "https://lib.kwkaiser.io"),
+            os.environ["CWA_URL"],
             os.environ["CWA_USERNAME"],
             os.environ["CWA_PASSWORD"],
         )

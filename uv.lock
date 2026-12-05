@@ -8,12 +8,12 @@ resolution-markers = [
 
 [manifest]
 members = [
-    "anki-tools",
+    "anki-utils",
     "books-mcp",
 ]
 
 [[package]]
-name = "anki-tools"
+name = "anki-utils"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

@@ -12,8 +12,32 @@ from pathlib import Path
 SOLUTION_FILE = "solution.py"
 TEST_FILE = "test_solution.py"
 PYRIGHT_CONFIG_FILE = "pyrightconfig.json"
+CONFTEST_FILE = "conftest.py"
 HERDR_TIMEOUT_SECONDS = 15
 CLAUDE_CONFIG_FILE = ".claude.json"
+
+
+CONFTEST = '''import pytest
+
+MAX_CAPTURED_LINES = 30
+
+
+def _tail(content):
+    lines = content.splitlines()
+    if len(lines) <= MAX_CAPTURED_LINES:
+        return content
+    omitted = len(lines) - MAX_CAPTURED_LINES
+    return "\\n".join([f"... {omitted} earlier lines omitted ...", *lines[-MAX_CAPTURED_LINES:]]) + "\\n"
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    outcome = yield
+    report = outcome.get_result()
+    report.sections = [(name, _tail(content)) for name, content in report.sections]
+    if report.failed and "Timeout (>" in str(report.longrepr):
+        item.session.shouldstop = "a test timed out; fix it and save to rerun the rest"
+'''
 
 
 class WorkspaceError(Exception):
@@ -46,6 +70,7 @@ def write_workspace(root: Path, problem: LeetcodeProblem) -> Path:
     (directory / SOLUTION_FILE).write_text(f'r"""\n{docstring}\n"""\n\n{problem.stub.strip()}\n')
     (directory / TEST_FILE).write_text(f"{problem.tests.strip()}\n")
     (directory / PYRIGHT_CONFIG_FILE).write_text("{}\n")
+    (directory / CONFTEST_FILE).write_text(CONFTEST)
     return directory
 
 

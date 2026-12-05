@@ -6,5 +6,5 @@
   "grader_command": "ccpm",
   "claude_config_dir": "~/.claude-personal",
   "editor_command": "nvim",
-  "test_command": "ls *.py | entr -cc uvx pytest -q --no-header --tb=short -p no:cacheprovider test_solution.py"
+  "test_command": "ls *.py | entr -cc uvx --with pytest-timeout pytest --timeout=5 -q --no-header --tb=short -p no:cacheprovider test_solution.py"
 }

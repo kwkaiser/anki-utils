@@ -4,7 +4,7 @@
       "command": "sh",
       "args": [
         "-c",
-        "cd anki 2>/dev/null; exec nix develop --quiet --command npx -y @ankimcp/anki-mcp-server --stdio"
+        "cd anki-utils 2>/dev/null; exec nix develop --quiet --command npx -y @ankimcp/anki-mcp-server --stdio"
       ],
       "env": {
         "ANKI_CONNECT_URL": "http://localhost:8765"
@@ -14,7 +14,7 @@
       "command": "sh",
       "args": [
         "-c",
-        "cd anki 2>/dev/null; exec nix develop --quiet --command uv run --quiet books-mcp"
+        "cd anki-utils 2>/dev/null; exec nix develop --quiet --command uv run --quiet books-mcp"
       ]
     }
   }
