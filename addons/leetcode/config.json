@@ -3,6 +3,6 @@
   "herdr_command": "herdr",
   "grader_command": "ccpm",
   "claude_config_dir": "~/.claude-personal",
-  "editor_command": "nvim",
+  "editor_command": "nvim --cmd \"lua vim.api.nvim_create_autocmd('LspAttach', {callback = function(a) vim.lsp.get_client_by_id(a.data.client_id):stop(true) end})\" -c \"lua require('cmp').setup({enabled = false}); vim.g.nvf_format_save = false\"",
   "test_command": "ls *.py | entr -cc uvx --with pytest-timeout pytest --timeout=5 -q --no-header --tb=short -p no:cacheprovider test_solution.py"
 }
