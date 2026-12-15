@@ -1,14 +1,21 @@
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from anki.cards import Card, CardId
 from anki.collection import Collection, OpChanges
-from anki.consts import QUEUE_TYPE_NEW, QUEUE_TYPE_SIBLING_BURIED, QUEUE_TYPE_SUSPENDED
+from anki.consts import CARD_TYPE_NEW, CARD_TYPE_REV, QUEUE_TYPE_NEW, QUEUE_TYPE_SIBLING_BURIED
 
 from .notetype import NOTETYPE_NAME
 
 TIER_PATTERN = re.compile(r"^(\d+)-")
 UNDO_NAME = "Gate LeetCode cards"
+MEDIUM_TIER = 2
+
+
+@dataclass(frozen=True)
+class Rules:
+    prerequisites: dict[str, list[str]] = field(default_factory=dict)
+    medium_fraction: float = 0.5
 
 
 @dataclass(frozen=True)
@@ -20,34 +27,67 @@ class Plan:
         return bool(self.bury or self.release)
 
 
+@dataclass(frozen=True)
+class _Entry:
+    card: Card
+    tier: int
+    tags: list[str]
+
+
 def _tier(col: Collection, card: Card) -> int | None:
     leaf = col.decks.name(card.did).split("::")[-1]
     match = TIER_PATTERN.match(leaf)
     return int(match.group(1)) if match else None
 
 
-def plan(col: Collection) -> Plan:
-    cards = []
-    for card_id in col.find_cards(f'"note:{NOTETYPE_NAME}" is:new'):
+def _entries(col: Collection) -> list[_Entry]:
+    entries = []
+    for card_id in col.find_cards(f'"note:{NOTETYPE_NAME}" -is:suspended'):
         card = col.get_card(card_id)
         tier = _tier(col, card)
         if tier is not None:
-            cards.append((card, tier, card.note().tags))
+            entries.append(_Entry(card, tier, card.note().tags))
+    return entries
+
+
+def _ready_categories(entries: list[_Entry], fraction: float) -> set[str]:
+    totals: dict[str, int] = {}
+    graduated: dict[str, int] = {}
+    for entry in entries:
+        if entry.tier != MEDIUM_TIER:
+            continue
+        for tag in entry.tags:
+            totals[tag] = totals.get(tag, 0) + 1
+            if entry.card.type == CARD_TYPE_REV:
+                graduated[tag] = graduated.get(tag, 0) + 1
+    return {tag for tag, total in totals.items() if graduated.get(tag, 0) >= fraction * total}
+
+
+def plan(col: Collection, rules: Rules) -> Plan:
+    entries = _entries(col)
+    pending = [entry for entry in entries if entry.card.type == CARD_TYPE_NEW]
 
     lowest_pending: dict[str, int] = {}
-    for card, tier, tags in cards:
-        if card.queue == QUEUE_TYPE_SUSPENDED:
-            continue
-        for tag in tags:
-            lowest_pending[tag] = min(tier, lowest_pending.get(tag, tier))
+    for entry in pending:
+        for tag in entry.tags:
+            lowest_pending[tag] = min(entry.tier, lowest_pending.get(tag, entry.tier))
+
+    medium_tags = {tag for entry in entries if entry.tier == MEDIUM_TIER for tag in entry.tags}
+    ready = _ready_categories(entries, rules.medium_fraction)
+
+    def locked(tag: str) -> bool:
+        return any(
+            prerequisite in medium_tags and prerequisite not in ready
+            for prerequisite in rules.prerequisites.get(tag, [])
+        )
 
     bury, release = [], []
-    for card, tier, tags in cards:
-        blocked = any(lowest_pending.get(tag, tier) < tier for tag in tags)
-        if blocked and card.queue == QUEUE_TYPE_NEW:
-            bury.append(card.id)
-        elif not blocked and card.queue == QUEUE_TYPE_SIBLING_BURIED:
-            release.append(card.id)
+    for entry in pending:
+        blocked = any(lowest_pending.get(tag, entry.tier) < entry.tier or locked(tag) for tag in entry.tags)
+        if blocked and entry.card.queue == QUEUE_TYPE_NEW:
+            bury.append(entry.card.id)
+        elif not blocked and entry.card.queue == QUEUE_TYPE_SIBLING_BURIED:
+            release.append(entry.card.id)
     return Plan(bury, release)
 
 
@@ -58,8 +98,8 @@ def apply(col: Collection, changes: Plan) -> None:
         col.sched.unbury_cards(changes.release)
 
 
-def gate(col: Collection) -> OpChanges:
-    changes = plan(col)
+def gate(col: Collection, rules: Rules) -> OpChanges:
+    changes = plan(col, rules)
     if not changes:
         return OpChanges()
     target = col.add_custom_undo_entry(UNDO_NAME)
@@ -67,8 +107,8 @@ def gate(col: Collection) -> OpChanges:
     return col.merge_undo_entries(target)
 
 
-def gate_after_answer(col: Collection) -> None:
-    changes = plan(col)
+def gate_after_answer(col: Collection, rules: Rules) -> None:
+    changes = plan(col, rules)
     if not changes:
         return
     target = col.undo_status().last_step

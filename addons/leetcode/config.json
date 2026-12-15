@@ -4,5 +4,27 @@
   "grader_command": "ccpm",
   "claude_config_dir": "~/.claude-personal",
   "editor_command": "nvim --cmd \"lua vim.api.nvim_create_autocmd('LspAttach', {callback = function(a) vim.lsp.get_client_by_id(a.data.client_id):stop(true) end})\" -c \"lua require('cmp').setup({enabled = false}); vim.g.nvf_format_save = false\"",
-  "test_command": "ls *.py | entr -cc uvx --with pytest-timeout pytest --timeout=5 -q --no-header --tb=short -p no:cacheprovider test_solution.py"
+  "test_command": "ls *.py | entr -cc uvx --with pytest-timeout pytest --timeout=5 -q --no-header --tb=short -p no:cacheprovider test_solution.py",
+  "prerequisite_medium_fraction": 0.5,
+  "category_prerequisites": {
+    "lc:graphs": [
+      "lc:trees"
+    ],
+    "lc:backtracking": [
+      "lc:trees"
+    ],
+    "lc:tries": [
+      "lc:trees"
+    ],
+    "lc:1d-dp": [
+      "lc:backtracking"
+    ],
+    "lc:2d-dp": [
+      "lc:1d-dp"
+    ],
+    "lc:advanced-graphs": [
+      "lc:graphs",
+      "lc:heap"
+    ]
+  }
 }

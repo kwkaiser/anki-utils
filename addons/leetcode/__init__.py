@@ -9,7 +9,7 @@ from aqt.operations import CollectionOp
 from aqt.reviewer import Reviewer
 from aqt.utils import tooltip
 
-from .gating import gate, gate_after_answer
+from .gating import Rules, gate, gate_after_answer
 from .notetype import (
     FIELD_PROBLEM,
     FIELD_STUB,
@@ -51,6 +51,14 @@ def _plain_text(value: str) -> str:
 
 def _config() -> dict:
     return mw.addonManager.getConfig(__name__) or {}
+
+
+def _rules() -> Rules:
+    config = _config()
+    return Rules(
+        prerequisites=config.get("category_prerequisites", {}),
+        medium_fraction=config.get("prerequisite_medium_fraction", 0.5),
+    )
 
 
 def _open_workspace(problem: LeetcodeProblem, config: dict) -> None:
@@ -114,12 +122,13 @@ def on_profile_will_close() -> None:
 
 def on_state_did_change(new_state: str, old_state: str) -> None:
     if new_state in ("deckBrowser", "overview"):
-        CollectionOp(parent=mw, op=gate).run_in_background()
+        rules = _rules()
+        CollectionOp(parent=mw, op=lambda col: gate(col, rules)).run_in_background()
 
 
 def on_answer_card(reviewer: Reviewer, card: Card, ease: int) -> None:
     if is_leetcode(card.note_type()):
-        gate_after_answer(mw.col)
+        gate_after_answer(mw.col, _rules())
 
 
 gui_hooks.profile_did_open.append(on_profile_did_open)
