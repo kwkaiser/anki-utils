@@ -17,6 +17,7 @@ ANSWER_TEMPLATE = f"""{{{{FrontSide}}}}
 
 <hr id="answer">
 
+<div class="lc-tags">{{{{Tags}}}}</div>
 <div class="lc-body">{{{{{FIELD_SOLUTION}}}}}</div>"""
 
 CSS = """.card {
@@ -29,6 +30,12 @@ CSS = """.card {
 .lc-title {
   font-size: 22px;
   font-weight: bold;
+  margin-bottom: 0.75em;
+}
+
+.lc-tags {
+  font-size: 14px;
+  color: gray;
   margin-bottom: 0.75em;
 }
 
@@ -67,8 +74,15 @@ def ensure_notetype(col: Collection) -> None:
     models = col.models
     existing = models.by_name(NOTETYPE_NAME)
     if existing:
-        if existing["css"] != CSS:
+        template = existing["tmpls"][0]
+        if (
+            existing["css"] != CSS
+            or template["qfmt"] != QUESTION_TEMPLATE
+            or template["afmt"] != ANSWER_TEMPLATE
+        ):
             existing["css"] = CSS
+            template["qfmt"] = QUESTION_TEMPLATE
+            template["afmt"] = ANSWER_TEMPLATE
             models.update_dict(existing)
         return
 
