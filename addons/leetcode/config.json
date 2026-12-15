@@ -25,6 +25,15 @@
     "lc:advanced-graphs": [
       "lc:graphs",
       "lc:heap"
+    ],
+    "lc:heap": [
+      "lc:linked-list"
+    ],
+    "lc:intervals": [
+      "lc:arrays-hashing"
+    ],
+    "lc:greedy": [
+      "lc:sliding-window"
     ]
   }
 }
