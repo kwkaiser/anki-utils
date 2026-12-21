@@ -7,33 +7,42 @@
   "test_command": "ls *.py | entr -cc uvx --with pytest-timeout pytest --timeout=5 -q --no-header --tb=short -p no:cacheprovider test_solution.py",
   "prerequisite_medium_fraction": 0.5,
   "category_prerequisites": {
-    "lc:graphs": [
+    "lc:tries": [
+      "lc:trees"
+    ],
+    "lc:heap": [
       "lc:trees"
     ],
     "lc:backtracking": [
       "lc:trees"
     ],
-    "lc:tries": [
-      "lc:trees"
+    "lc:graphs": [
+      "lc:backtracking"
     ],
     "lc:1d-dp": [
       "lc:backtracking"
     ],
-    "lc:2d-dp": [
+    "lc:intervals": [
+      "lc:heap"
+    ],
+    "lc:greedy": [
+      "lc:heap",
       "lc:1d-dp"
     ],
     "lc:advanced-graphs": [
       "lc:graphs",
       "lc:heap"
     ],
-    "lc:heap": [
-      "lc:linked-list"
+    "lc:2d-dp": [
+      "lc:1d-dp",
+      "lc:graphs"
     ],
-    "lc:intervals": [
-      "lc:arrays-hashing"
+    "lc:bit-manipulation": [
+      "lc:1d-dp"
     ],
-    "lc:greedy": [
-      "lc:sliding-window"
+    "lc:math-geometry": [
+      "lc:graphs",
+      "lc:bit-manipulation"
     ]
   }
 }
