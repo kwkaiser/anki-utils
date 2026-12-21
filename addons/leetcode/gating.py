@@ -40,13 +40,38 @@ def _tier(col: Collection, card: Card) -> int | None:
     return int(match.group(1)) if match else None
 
 
-def _entries(col: Collection) -> list[_Entry]:
+def _depths(prerequisites: dict[str, list[str]]) -> dict[str, int]:
+    depths: dict[str, int] = {}
+
+    def depth(tag: str, visiting: frozenset[str]) -> int:
+        if tag in depths:
+            return depths[tag]
+        if tag in visiting:
+            return 0
+        result = max(
+            (depth(prerequisite, visiting | {tag}) + 1 for prerequisite in prerequisites.get(tag, [])),
+            default=0,
+        )
+        depths[tag] = result
+        return result
+
+    for tag in prerequisites:
+        depth(tag, frozenset())
+    return depths
+
+
+def _primary_tags(tags: list[str], depths: dict[str, int]) -> list[str]:
+    deepest = max((depths.get(tag, 0) for tag in tags), default=0)
+    return [tag for tag in tags if depths.get(tag, 0) == deepest]
+
+
+def _entries(col: Collection, depths: dict[str, int]) -> list[_Entry]:
     entries = []
     for card_id in col.find_cards(f'"note:{NOTETYPE_NAME}" -is:suspended'):
         card = col.get_card(card_id)
         tier = _tier(col, card)
         if tier is not None:
-            entries.append(_Entry(card, tier, card.note().tags))
+            entries.append(_Entry(card, tier, _primary_tags(card.note().tags, depths)))
     return entries
 
 
@@ -64,7 +89,7 @@ def _ready_categories(entries: list[_Entry], fraction: float) -> set[str]:
 
 
 def plan(col: Collection, rules: Rules) -> Plan:
-    entries = _entries(col)
+    entries = _entries(col, _depths(rules.prerequisites))
     pending = [entry for entry in entries if entry.card.type == CARD_TYPE_NEW]
 
     lowest_pending: dict[str, int] = {}
