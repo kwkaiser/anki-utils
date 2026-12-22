@@ -71,7 +71,9 @@ Write cards that help the reader keep what matters a year from now. Let the syno
 
 - Key people and their roles, events with their causes and consequences, the author's arguments, and concepts or terms the passage introduces.
 - Skip trivia: incidental dates, page numbers, minor names that never recur.
-- One idea per card. The front is a question answerable without the passage; the back is one or two precise sentences.
+- One idea per card. The front is a question answerable without the passage.
+- Write the front so it still makes sense months later, out of chapter context. Name the specific thing instead of referring back to it: "Smith's 1919 Reconstruction Commission", not "the commission"; "Moses' 1915 civil service rating plan", not "his plan"; "the Bureau of Municipal Research", not "the Bureau". Add the year, place or the person's role when several things in the book could match. Never ask for "an example" with no anchor.
+- Keep the back short and easy to scan. When the answer has more than one item (steps, reasons, tactics, consequences), make it a bulleted list with one short item per bullet, not a compound sentence. For example, how Moses took control of the State Council of Parks: vetoed budget requests / wrote bylaws centralizing power / packed the council. Give a two-part question ("what was X, and how did it end?") one labelled bullet per part, such as `What: …` and `Outcome: …`. A single fact stays as one plain sentence.
 - Back each card with a short verbatim quote from the passage.
 - Aim for roughly one card per 600 words of text
 - Don't duplicate cards from earlier runs: compare against the Front fields of the notes found in step 3.
@@ -91,6 +93,12 @@ Call `createDeck` with `active::books::<slug>` (a no-op if it already exists), t
     <answer><br><br><blockquote>"<quote>"</blockquote><small><chapter title></small><!-- book-cards: book_id=<book_id> position=<position> read-at=<percentage> -->
     ```
 
+    When the answer is a list, render it as a left-aligned list (the card CSS centers text), optionally with a short lead-in line before it in a `<div>`. The list is already a block, so it needs only one `<br>` before the quote:
+
+    ```html
+    <div><lead-in></div><ul style="display:inline-block;text-align:left;margin:0.3em 0"><li><item></li><li><item></li></ul><br><blockquote>"<quote>"</blockquote><small><chapter title></small><!-- book-cards: … -->
+    ```
+
 Escape `<`, `>` and `&` in the card text. If any note fails or is skipped as a duplicate, report it.
 
 ## 7. Report
@@ -100,6 +108,7 @@ Present the cards that were added as a numbered list:
 ```
 1. **Q:** …
    **A:** …
+      - … (bulleted items, if the answer is a list)
    > "quote"
 ```
 
