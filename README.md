@@ -4,8 +4,8 @@ Tools for working with a local Anki collection from an agent:
 
 - `addons/`: Anki add-ons, each built as a Nix package
 - `packages/books-mcp`: MCP server for books in [Calibre Web Automated](https://github.com/crocodilestick/Calibre-Web-Automated) and KOReader reading progress
-- `.mcp.json`: Claude Code config for the `anki` ([AnkiConnect](https://ankiweb.net/shared/info/2055492159)) and `books` MCP servers
-- `.claude/skills/`: skills for writing cards
+- `.mcp.json`: MCP server config for `anki` ([AnkiConnect](https://ankiweb.net/shared/info/2055492159)) and `books`
+- `.agents/skills/`: skills for writing cards (`.claude/skills/` symlinks here for Claude Code)
 
 ## Dev shell
 

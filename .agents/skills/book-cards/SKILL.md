@@ -1,7 +1,6 @@
 ---
 name: book-cards
 description: Generate spaced-repetition flashcards from the part of a book the user has read since the last run, using their KOReader progress from Calibre Web Automated, and add them to Anki. Use when the user asks for flashcards / Anki cards from what they've been reading.
-argument-hint: "[book title or id] [optional since override: position | N% | chapter]"
 allowed-tools: mcp__books__search_books, mcp__books__get_book, mcp__books__get_progress, mcp__books__read_text, mcp__anki__getTags, mcp__anki__createDeck, mcp__anki__findNotes, mcp__anki__notesInfo, mcp__anki__addNotes, WebSearch
 ---
 
@@ -9,7 +8,7 @@ allowed-tools: mcp__books__search_books, mcp__books__get_book, mcp__books__get_p
 
 Turn the reader's recent reading into flashcards and add them to Anki. The `books` MCP server handles fetching the book and the reader's progress, and the `anki` MCP server handles the collection; your job is choosing the right span of text and writing good cards.
 
-Arguments: `$ARGUMENTS`
+Arguments are optional: a book title or id, and a since override (`position` | `N%` | chapter) if desired.
 
 ## 1. Find the book
 
