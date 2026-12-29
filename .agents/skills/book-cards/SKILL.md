@@ -68,13 +68,17 @@ If the span covers more than ~3 chapters, confirm with the user before reading i
 
 Write cards that help the reader keep what matters a year from now. Let the synopsis guide what that is: favor details that bear on the book's central figures, argument and themes over ones that are merely vivid.
 
-- Key people and their roles, events with their causes and consequences, the author's arguments, and concepts or terms the passage introduces.
+- Prioritize what individual people did, why and with what result, and the general trends the book traces. Also cover key people and their roles, events with their causes and consequences, the author's arguments, and concepts or terms the passage introduces.
 - Skip trivia: incidental dates, page numbers, minor names that never recur.
+- Don't write cards that are mainly numerical callouts: counts, dollar amounts, acreages, mileages, vote tallies, traffic or attendance figures, dimensions. Test each card by removing its numbers: if no meaningful answer is left, drop the card or ask about the trend or action behind the figures.
+  - Skip: "How inadequate were New York City's recreational facilities in 1932?" → 942 teams waiting for 162 baseball diamonds, two outdoor pools.
+  - Write: "Why had New York City failed to build the public works its people needed?" → reformers prized economy over construction; Tammany spent the money on patronage and graft.
+  - Avoid "how many", "how much" and "by what margin" fronts. A figure may appear in an answer when it makes a trend or action clearer, but the reader shouldn't need to recall it to get the card right.
 - One idea per card. The front is a question answerable without the passage.
 - Write the front so it still makes sense months later, out of chapter context. Name the specific thing instead of referring back to it: "Smith's 1919 Reconstruction Commission", not "the commission"; "Moses' 1915 civil service rating plan", not "his plan"; "the Bureau of Municipal Research", not "the Bureau". Add the year, place or the person's role when several things in the book could match. Never ask for "an example" with no anchor.
 - Keep the back short and easy to scan. When the answer has more than one item (steps, reasons, tactics, consequences), make it a bulleted list with one short item per bullet, not a compound sentence. For example, how Moses took control of the State Council of Parks: vetoed budget requests / wrote bylaws centralizing power / packed the council. Give a two-part question ("what was X, and how did it end?") one labelled bullet per part, such as `What: …` and `Outcome: …`. A single fact stays as one plain sentence.
 - Back each card with a short verbatim quote from the passage.
-- Aim for roughly one card per 600 words of text
+- Aim for roughly one card per 600 words of text, but write fewer when a passage is mostly figures; never use numerical cards to reach the count.
 - Don't duplicate cards from earlier runs: compare against the Front fields of the notes found in step 3.
 
 ## 6. Add the cards to Anki
